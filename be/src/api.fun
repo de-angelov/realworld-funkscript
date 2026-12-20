@@ -6,7 +6,7 @@ import { Articles } from "./articles.fun"
 import { Comments } from "./comments.fun"
 import { Profiles } from "./profiles.fun"
 import { ArticleQuery, ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow } from "./domain.fun"
-import { LoginUserBody, NewArticleBody, NewCommentBody, RegisterUserBody, UpdateArticleBody, UpdateUserBody } from "./payloads.fun"
+import { LoginUserBody, NewArticleBody, NewCommentBody, RegisterUserBody, UpdateArticleBody, UpdateUserBody } from "../../common/contract.fun"
 import { AppError, Conflict, CryptoError, DatabaseError, Forbidden, InvalidCredentials, NotFound, Unauthorized, ValidationError } from "./errors.fun"
 
 // JSON serialization boundary: RealWorld represents absent bio/image as null.

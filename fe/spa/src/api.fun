@@ -1,0 +1,41 @@
+// Browser fetch and localStorage helpers for the Conduit SPA.
+import { Effect } from "effect"
+
+export schema ApiResult = {
+  ok: Boolean
+  status: Number
+  body: String
+}
+
+export toJson = (value: Unknown): String => ts { JSON.stringify(value) }
+
+export encodePart = (value: String): String => ts { encodeURIComponent(value) }
+
+export request = (method: String, path: String, token: String, bodyJson: String): Effect<ApiResult> =>
+  effect {
+    response <- js fetch(path, ts { ({
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token === "" ? {} : { Authorization: `Token ${token}` })
+      },
+      ...(bodyJson === "" ? {} : { body: bodyJson })
+    }) })
+    body <- js response.text()
+    => {
+      ok: response.status >= 200 and response.status < 300
+      status: response.status
+      body
+    }
+  }
+  |> catch
+    | JsInteropError => Effect.succeed({ ok: false, status: 0, body: "" })
+
+export readStoredToken = (): String =>
+  ts { window.localStorage.getItem("jwtToken") ?? "" }
+
+export storeToken = (token: String): Void =>
+  ts { token === "" ? window.localStorage.removeItem("jwtToken") : window.localStorage.setItem("jwtToken", token) }
+
+export storeTokenIfPresent = (token: String): Void =>
+  ts { token !== "" ? window.localStorage.setItem("jwtToken", token) : void 0 }

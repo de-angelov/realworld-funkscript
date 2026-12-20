@@ -23,7 +23,7 @@ const waitForServer = async () => {
 
 test('RealWorld API conformance', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'conduit-test-'));
-  const server = spawn(process.execPath, ['js-dist/main.js'], {
+  const server = spawn(process.execPath, ['js-dist/be/src/main.js'], {
     env: { ...process.env, PORT: String(PORT), DATABASE_PATH: join(dir, 'conduit.sqlite'), HOST: '127.0.0.1' },
     stdio: 'ignore',
   });

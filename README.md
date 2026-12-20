@@ -51,9 +51,10 @@ Open <http://localhost:3000>.
 ## Separate Effect UI SPA
 
 There is also a separate client-side SPA frontend built with the
-[Effect UI](https://effect.website) framework (`effect/ui`), under `spa/`. It
-consumes the same `/api` backend, keeps its session token in `localStorage`,
-and implements the full RealWorld SPA routes and selectors.
+[Effect UI](https://effect.website) framework (`effect/ui`), under `fe/spa/`. It is written in FunkScript
+(`.fun` with the `funkscript/vite` plugin), consumes the same `/api` backend,
+keeps its session token in `localStorage`, and implements the full RealWorld SPA
+routes and selectors.
 
 ```bash
 # terminal 1: API backend (port 3000)
@@ -70,7 +71,7 @@ npm run spa:build
 npm run spa:preview
 ```
 
-See [`spa/README.md`](spa/README.md) for the SPA architecture and scripts.
+See [`fe/spa/README.md`](fe/spa/README.md) for the SPA architecture and scripts.
 
 ## Verify and test
 
@@ -111,27 +112,30 @@ Authenticated API requests use `Authorization: Token <token>`. Validation and do
 ## Project layout
 
 ```text
-src/
-  domain.fun      Schemas, records and validation helpers
-  errors.fun      Tagged domain errors
-  password.fun    PBKDF2 password hashing service
-  database.fun    SQLite schema and data-access service
-  auth.fun        Registration, login, sessions, settings updates
-  articles.fun    Article CRUD, tags, favorites, feeds
-  profiles.fun    Profiles and follow relationships
-  comments.fun    Article comments and ownership rules
-  api.fun         /api JSON HTTP routes and error mapping
-  pages.funx      Server-rendered HTML pages
-  web.fun         Frontend routes and form actions
-  main.fun        Layer composition and HTTP server entrypoint
-public/
-  styles.css      RealWorld Conduit theme
-  app.js          Tag editor progressive enhancement
-  default-avatar.svg
-spa/
-  src/            Effect UI SPA (see spa/README.md)
-tests/
-  api.test.mjs    Spawns the built server and runs API conformance checks
+common/
+  contract.fun    Shared HTTP request/response schemas and types (BE + FE + SSR)
+be/
+  src/            FunkScript backend: API routes, services, SQLite, auth
+    api.fun       /api JSON HTTP routes and error mapping
+    domain.fun    Domain records and validation helpers
+    errors.fun    Tagged domain errors
+    password.fun  PBKDF2 password hashing service
+    database.fun  SQLite schema and data-access service
+    auth.fun      Registration, login, sessions, settings updates
+    articles.fun  Article CRUD, tags, favorites, feeds
+    profiles.fun  Profiles and follow relationships
+    comments.fun  Article comments and ownership rules
+    main.fun      Layer composition and HTTP server entrypoint
+  tests/          API conformance tests (spawns built backend on port 3199)
+fe/
+  ssr/            Server-rendered frontend (Funkscript .funx pages + routes)
+    pages.funx    HTML pages rendered with @kitajs/html
+    web.fun       Page routes and form actions
+    public/       SSR styles.css, app.js, default-avatar.svg
+  spa/            Separate Effect UI SPA (FunkScript .fun + Vite)
+    src/          main.fun, app.fun, views.fun, commands.fun, model.fun, messages.fun, routes.fun, types.fun, api.fun
+    public/       default-avatar.svg
+    README.md     SPA architecture and scripts
 ```
 
 ## Notes

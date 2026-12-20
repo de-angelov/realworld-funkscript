@@ -5,7 +5,7 @@ import { Base64Url } from "effect/encoding"
 import { NodeCrypto } from "@effect/platform-node"
 import { Database, DatabaseLive } from "./database.fun"
 import { AuthSession, UserRow, validateEmailText, validateNonBlank, validatePasswordText, requireEmail, requireNonBlank, requirePassword, requirePresent } from "./domain.fun"
-import { LoginUserFields, RegisterUserFields, UpdateUserFields } from "./payloads.fun"
+import { LoginUserFields, RegisterUserFields, UpdateUserFields } from "../../common/contract.fun"
 import { AppError, Conflict, InvalidCredentials, Unauthorized, ValidationError } from "./errors.fun"
 import { PasswordHasher, PasswordHasherLive } from "./password.fun"
 

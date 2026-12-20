@@ -1,6 +1,6 @@
 // Server-rendered HTML pages for the Conduit frontend.
 import type { Children } from "@kitajs/html"
-import { ArticleListResult, ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow } from "./domain.fun"
+import { ArticleListResult, ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow } from "../../be/src/domain.fun"
 
 avatarSrc = (image: String) =>
   absolute = (image |> startsWith("http://")) or (image |> startsWith("https://"))

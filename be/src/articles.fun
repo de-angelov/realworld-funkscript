@@ -2,7 +2,7 @@
 import { Clock, Effect, Option } from "effect"
 import { Database, DatabaseLive } from "./database.fun"
 import { ArticleListResult, ArticleQuery, ArticleRecord, ArticleRow, ArticleSummary, ArticleSummaryRow, ProfileRecord, UserRow, requireNonBlank, slugify, validateNonBlank } from "./domain.fun"
-import { NewArticleFields, UpdateArticleFields } from "./payloads.fun"
+import { NewArticleFields, UpdateArticleFields } from "../../common/contract.fun"
 import { AppError, DatabaseError, Forbidden, NotFound, ValidationError } from "./errors.fun"
 
 toAuthor = (username: String, bio: String, image: String, following: Number): ProfileRecord => ({

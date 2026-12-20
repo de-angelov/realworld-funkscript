@@ -1,0 +1,70 @@
+// Typed Effect UI routes for the Conduit SPA.
+import { Command, Route, Router } from "effect/ui"
+import { Schema } from "effect"
+
+export AppRoute = Route.union({
+  Home: Route.make("/", {
+    search: { feed: Schema.optional(Schema.String), page: Schema.optional(Schema.Number) }
+  })
+  Tag: Route.make("/tag/:tag", {
+    params: { tag: Schema.String },
+    search: { page: Schema.optional(Schema.Number) }
+  })
+  Login: Route.make("/login")
+  Register: Route.make("/register")
+  Editor: Route.make("/editor")
+  EditArticle: Route.make("/editor/:slug", { params: { slug: Schema.String } })
+  Article: Route.make("/article/:slug", { params: { slug: Schema.String } })
+  Favorites: Route.make("/profile/:username/favorites", {
+    params: { username: Schema.String },
+    search: { page: Schema.optional(Schema.Number) }
+  })
+  Profile: Route.make("/profile/:username", {
+    params: { username: Schema.String },
+    search: { page: Schema.optional(Schema.Number) }
+  })
+  Settings: Route.make("/settings")
+  NotFound: Route.make("/*")
+})
+
+ts {
+  export type AppRoute = (typeof AppRoute)["Type"];
+}
+
+
+export routeKeyOf = (route: AppRoute): String => AppRoute.print(route)
+
+export homeHref = (feed: String, page: Number): String =>
+  match feed
+    | "following" =>
+        match page > 1
+          | true => AppRoute.Home.href({ search: { feed: "following", page } })
+          | false => AppRoute.Home.href({ search: { feed: "following" } })
+    | _ => match page > 1
+        | true => AppRoute.Home.href({ search: { page } })
+        | false => AppRoute.Home.href()
+
+export tagHref = (tag: String, page: Number): String =>
+  match page > 1
+    | true => AppRoute.Tag.href({ params: { tag }, search: { page } })
+    | false => AppRoute.Tag.href({ params: { tag } })
+
+export profileHref = (username: String, page: Number): String =>
+  match page > 1
+    | true => AppRoute.Profile.href({ params: { username }, search: { page } })
+    | false => AppRoute.Profile.href({ params: { username } })
+
+export favoritesHref = (username: String, page: Number): String =>
+  match page > 1
+    | true => AppRoute.Favorites.href({ params: { username }, search: { page } })
+    | false => AppRoute.Favorites.href({ params: { username } })
+
+export navigate = (route: AppRoute) => Command.asNoop(ts { Router.push(AppRoute, route) })
+
+export homeCommand = () => navigate(AppRoute.Home())
+
+export loginCommand = () => navigate(AppRoute.Login())
+
+export articleCommand = (slug: String) => navigate(AppRoute.Article({ params: { slug } }))
+
+export profileCommand = (username: String) => navigate(AppRoute.Profile({ params: { username } }))

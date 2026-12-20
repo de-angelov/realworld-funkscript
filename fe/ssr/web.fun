@@ -1,12 +1,12 @@
 // Server-rendered Conduit pages and form actions.
 import { Effect, FileSystem, Layer, Option, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { Auth } from "./auth.fun"
-import { Articles } from "./articles.fun"
-import { Comments } from "./comments.fun"
-import { Profiles } from "./profiles.fun"
-import { UserRow } from "./domain.fun"
-import { UpdateUserFields } from "./payloads.fun"
+import { Auth } from "../../be/src/auth.fun"
+import { Articles } from "../../be/src/articles.fun"
+import { Comments } from "../../be/src/comments.fun"
+import { Profiles } from "../../be/src/profiles.fun"
+import { UserRow } from "../../be/src/domain.fun"
+import { UpdateUserFields } from "../../common/contract.fun"
 import {
   AppError,
   Conflict,
@@ -17,7 +17,7 @@ import {
   NotFound,
   Unauthorized,
   ValidationError,
-} from "./errors.fun"
+} from "../../be/src/errors.fun"
 import {
   articlePage,
   editorPage,
@@ -603,9 +603,9 @@ export webRoutes = Layer.mergeAll(
   HttpRouter.add("GET", "/profile/:username/favorites", favoritesProfileHandler),
   HttpRouter.add("GET", "/profile/:username", profileHandler),
   HttpRouter.add("POST", "/profile/:username/follow", followToggleHandler),
-  HttpRouter.add("GET", "/styles.css", serveFile("public/styles.css", "text/css; charset=utf-8")),
-  HttpRouter.add("GET", "/app.js", serveFile("public/app.js", "text/javascript; charset=utf-8")),
-  HttpRouter.add("GET", "/default-avatar.svg", serveFile("public/default-avatar.svg", "image/svg+xml")),
+  HttpRouter.add("GET", "/styles.css", serveFile("fe/ssr/public/styles.css", "text/css; charset=utf-8")),
+  HttpRouter.add("GET", "/app.js", serveFile("fe/ssr/public/app.js", "text/javascript; charset=utf-8")),
+  HttpRouter.add("GET", "/default-avatar.svg", serveFile("fe/ssr/public/default-avatar.svg", "image/svg+xml")),
   HttpRouter.add("GET", "/favicon.ico", faviconHandler),
   HttpRouter.add("GET", "/health", healthHandler),
   HttpRouter.add("*", "/*", notFoundHandler)
