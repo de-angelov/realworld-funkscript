@@ -1,0 +1,531 @@
+// Server-rendered HTML pages for the Conduit frontend.
+import type { Children } from "@kitajs/html"
+import {
+  ArticleListResult,
+  ArticleRecord,
+  ArticleSummary,
+  CommentRecord,
+  ProfileRecord,
+  UserRow,
+} from "./domain.js"
+
+avatarSrc = (image: String) =>
+  absolute = (image |> String.startsWith("http://")) or (image |> String.startsWith("https://"))
+  local = image |> String.startsWith("/")
+  match absolute or local
+    | true => image
+    | false => "/default-avatar.svg"
+
+errorMessages = (errors: Array<String>) =>
+  match errors.length
+    | 0 => ""
+    | _ =>
+        <ul class="error-messages">
+          {errors |> Array.map((message) => <li safe>{message}</li>)}
+        </ul>
+
+bioBlock = (bio: String) =>
+  match bio |> String.trim
+    | "" => ""
+    | text => <p safe>{text}</p>
+
+AuthedNav = (account: UserRow) =>
+  <>
+    <li class="nav-item">
+      <a class="nav-link" href="/editor"><i class="ion-compose"></i> New Article</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" href="/settings"><i class="ion-gear-a"></i> Settings</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" href="/profile/{account.username}">
+        <img class="user-pic" src={avatarSrc(account.image)} /><span safe>{account.username}</span>
+      </a>
+    </li>
+  </>
+
+GuestNav = () =>
+  <>
+    <li class="nav-item">
+      <a class="nav-link" href="/login">Sign in</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" href="/register">Sign up</a>
+    </li>
+  </>
+
+NavLinks = (user: Option<UserRow>) =>
+  match user
+    | Some(account) => AuthedNav(account)
+    | None => GuestNav()
+
+Navbar = (user: Option<UserRow>) =>
+  <nav class="navbar navbar-light">
+    <div class="container">
+      <a class="navbar-brand" href="/">conduit</a>
+      <ul class="nav navbar-nav pull-xs-right">
+        <li class="nav-item">
+          <a class="nav-link" href="/">Home</a>
+        </li>
+        {NavLinks(user)}
+      </ul>
+    </div>
+  </nav>
+
+Layout = (title: String, user: Option<UserRow>, children: Children) =>
+  <html lang="en">
+    <head>
+      <meta charset="utf-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1" />
+      <title safe>{title}</title>
+      <link rel="icon" href="/favicon.ico" />
+      <link rel="stylesheet" href="/styles.css" />
+      <script src="/app.js" defer></script>
+    </head>
+    <body>
+      {Navbar(user)}
+      {children}
+    </body>
+  </html>
+
+renderPage = (title: String, user: Option<UserRow>, content: Children): String =>
+  "<!DOCTYPE html>{Layout(title, user, content)}"
+
+FollowButton = (username: String, following: Boolean, returnTo: String) =>
+  <form method="post" action="/profile/{username}/follow" class="inline-form">
+    <input type="hidden" name="returnTo" value={returnTo} />
+    <button type="submit" class={match following | true => "btn btn-sm btn-secondary" | false => "btn btn-sm btn-outline-secondary"} safe>
+      {match following | true => "Unfollow {username}" | false => "Follow {username}"}
+    </button>
+  </form>
+
+favoriteLabel = (favorited: Boolean, label: String) =>
+  match favorited
+    | true => "Unfavorite {label}"
+    | false => "Favorite {label}"
+
+FavoriteButton = (slug: String, favorited: Boolean, favoritesCount: Number, returnTo: String, label: String) =>
+  <form method="post" action="/article/{slug}/favorite" class="inline-form">
+    <input type="hidden" name="returnTo" value={returnTo} />
+    <button type="submit" class={match favorited | true => "btn btn-sm btn-primary" | false => "btn btn-sm btn-outline-primary"}>
+      <span safe>{favoriteLabel(favorited, label)}</span>
+      <span class="counter">({favoritesCount})</span>
+    </button>
+  </form>
+
+ArticlePreview = (article: ArticleSummary, returnTo: String, user: Option<UserRow>) =>
+  <div class="article-preview">
+    <div class="article-meta">
+      <a href="/profile/{article.author.username}">
+        <img src={avatarSrc(article.author.image)} />
+      </a>
+      <div class="info">
+        <a href="/profile/{article.author.username}" class="author" safe>{article.author.username}</a>
+        <span class="date" safe>{article.createdAt}</span>
+      </div>
+      <div class="pull-xs-right">
+        {FavoriteButton(article.slug, article.favorited, article.favoritesCount, returnTo, "Article")}
+      </div>
+    </div>
+    <a href="/article/{article.slug}" class="preview-link">
+      <h1 safe>{article.title}</h1>
+      <p safe>{article.description}</p>
+      <span>Read more...</span>
+      <ul class="tag-list">
+        {article.tagList |> Array.map((tag) => <li class="tag-default tag-pill tag-outline" safe>{tag}</li>)}
+      </ul>
+    </a>
+  </div>
+
+YourFeedEmpty = () =>
+  <div class="empty-feed-message">
+    Your feed is empty. <a href="/">Browse the Global Feed</a> to discover authors to follow.
+  </div>
+
+ArticleList = (result: ArticleListResult, returnTo: String, user: Option<UserRow>, emptyMode: String) =>
+  match result.articles.length
+    | 0 =>
+        match emptyMode
+          | "following" => YourFeedEmpty()
+          | _ => <div class="empty-feed-message">No articles are here... yet.</div>
+    | _ =>
+        <>
+          {result.articles |> Array.map((article) => ArticlePreview(article, returnTo, user))}
+        </>
+
+TagLink = (tag: String) =>
+  <a class="tag-pill tag-default" href="/tag/{tag}" safe>{tag}</a>
+
+EditorTag = (tag: String) =>
+  <span class="tag-pill tag-default"><span safe>{tag}</span> <i class="ion-close-round" data-tag={tag}>×</i></span>
+
+pageLink = (path: String, page: Number, hasQuery: Boolean) =>
+  match page
+    | 1 => path
+    | _ => match hasQuery
+        | true => "{path}&page={page}"
+        | false => "{path}?page={page}"
+
+pageHref = (basePath: String, page: Number) =>
+  match basePath
+    | "" => pageLink("/", page, false)
+    | "/" => pageLink("/", page, false)
+    | path => pageLink(path, page, path |> String.includes("?"))
+
+PageItem = (page: Number, currentPage: Number, basePath: String) =>
+  <div class={match page #= currentPage | true => "page-item active" | false => "page-item"}>
+    <a class="page-link" href={pageHref(basePath, page)}>{page}</a>
+  </div>
+
+Pagination = (currentPage: Number, totalCount: Number, basePath: String) =>
+  totalPages = Math.ceil(totalCount / 10)
+  pages = Array.makeBy(totalPages, (index) => index + 1)
+  => match totalPages <= 1
+    | true => ""
+    | false =>
+        <nav class="pagination">
+          {pages |> Array.map((page) => PageItem(page, currentPage, basePath))}
+        </nav>
+
+YourFeedTab = (activeFeed: String) =>
+  <li class="nav-item">
+    <a class={match activeFeed | "following" => "nav-link active" | _ => "nav-link"} href="/?feed=following">Your Feed</a>
+  </li>
+
+TagTab = (activeTag: String) =>
+  match activeTag
+    | "" => ""
+    | tag =>
+        <li class="nav-item">
+          <a class="nav-link active" href="/tag/{tag}" safe>#{tag}</a>
+        </li>
+
+FeedOwnerTab = (user: Option<UserRow>, activeFeed: String) =>
+  match user
+    | Some(_) => YourFeedTab(activeFeed)
+    | None => ""
+
+export homePage = (user: Option<UserRow>, result: ArticleListResult, tags: Array<String>, activeFeed: String, activeTag: String, page: Number, basePath: String) =>
+  renderPage("Home", user, <>
+    <div class="banner">
+      <div class="container">
+        <h1 class="logo-font">conduit</h1>
+        <p>A place to share your knowledge.</p>
+      </div>
+    </div>
+    <div class="container page">
+      <div class="row">
+        <div class="col-md-9">
+          <div class="feed-toggle">
+            <ul class="nav nav-pills outline-active">
+              {FeedOwnerTab(user, activeFeed)}
+              <li class="nav-item">
+                <a class={match activeFeed | "global" => "nav-link active" | _ => "nav-link"} href="/">Global Feed</a>
+              </li>
+              {TagTab(activeTag)}
+            </ul>
+          </div>
+          {ArticleList(result, "", user, activeFeed)}
+          {Pagination(page, result.articlesCount, basePath)}
+        </div>
+        <div class="col-md-3">
+          <div class="sidebar">
+            <p>Popular Tags</p>
+            <div class="tag-list">
+              {tags |> Array.map((tag) => TagLink(tag))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </>)
+
+export loginPage = (user: Option<UserRow>, errors: Array<String>) =>
+  renderPage("Sign in", user, <div class="auth-page">
+    <div class="container page">
+      <div class="row">
+        <div class="col-md-6 offset-md-3 col-xs-12">
+          <h1 class="text-xs-center">Sign in</h1>
+          <p class="text-xs-center"><a href="/register">Need an account?</a></p>
+          {errorMessages(errors)}
+          <form method="post" action="/login">
+            <fieldset class="form-group">
+              <input class="form-control form-control-lg" name="email" type="email" placeholder="Email" autocomplete="email" required />
+            </fieldset>
+            <fieldset class="form-group">
+              <input class="form-control form-control-lg" name="password" type="password" placeholder="Password" autocomplete="current-password" required />
+            </fieldset>
+            <button class="btn btn-lg btn-primary pull-xs-right" type="submit">Sign in</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>)
+
+export registerPage = (user: Option<UserRow>, errors: Array<String>) =>
+  renderPage("Sign up", user, <div class="auth-page">
+    <div class="container page">
+      <div class="row">
+        <div class="col-md-6 offset-md-3 col-xs-12">
+          <h1 class="text-xs-center">Sign up</h1>
+          <p class="text-xs-center"><a href="/login">Have an account?</a></p>
+          {errorMessages(errors)}
+          <form method="post" action="/register">
+            <fieldset class="form-group">
+              <input class="form-control form-control-lg" name="username" type="text" placeholder="Username" autocomplete="username" required />
+            </fieldset>
+            <fieldset class="form-group">
+              <input class="form-control form-control-lg" name="email" type="email" placeholder="Email" autocomplete="email" required />
+            </fieldset>
+            <fieldset class="form-group">
+              <input class="form-control form-control-lg" name="password" type="password" placeholder="Password" autocomplete="new-password" required />
+            </fieldset>
+            <button class="btn btn-lg btn-primary pull-xs-right" type="submit">Sign up</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>)
+
+export settingsPage = (user: UserRow, errors: Array<String>) =>
+  renderPage("Settings", Option.some(user), <div class="settings-page">
+    <div class="container page">
+      <div class="row">
+        <div class="col-md-6 offset-md-3 col-xs-12">
+          <h1 class="text-xs-center">Your Settings</h1>
+          {errorMessages(errors)}
+          <form method="post" action="/settings">
+            <fieldset class="form-group">
+              <input class="form-control" name="image" type="text" placeholder="URL of profile picture" value={user.image} />
+            </fieldset>
+            <fieldset class="form-group">
+              <input class="form-control form-control-lg" name="username" type="text" placeholder="Username" value={user.username} required />
+            </fieldset>
+            <fieldset class="form-group">
+              <textarea class="form-control form-control-lg" name="bio" rows="8" placeholder="Short bio about you" safe>{user.bio}</textarea>
+            </fieldset>
+            <fieldset class="form-group">
+              <input class="form-control form-control-lg" name="email" type="email" placeholder="Email" value={user.email} required />
+            </fieldset>
+            <fieldset class="form-group">
+              <input class="form-control form-control-lg" name="password" type="password" placeholder="New Password" />
+            </fieldset>
+            <button class="btn btn-lg btn-primary pull-xs-right" type="submit">Update Settings</button>
+          </form>
+          <hr />
+          <form method="post" action="/logout">
+            <button class="btn btn-outline-danger" type="submit">Or click here to logout</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>)
+
+export editorPage = (user: UserRow, article: Option<ArticleRecord>, errors: Array<String>) =>
+  action = match article
+    | Some(record) => "/editor/{record.slug}"
+    | None => "/editor"
+  heading = match article
+    | Some(_) => "Edit Article"
+    | None => "New Article"
+  titleValue = match article
+    | Some(record) => record.title
+    | None => ""
+  descriptionValue = match article
+    | Some(record) => record.description
+    | None => ""
+  bodyValue = match article
+    | Some(record) => record.body
+    | None => ""
+  tags = match article
+    | Some(record) => record.tagList
+    | None => []
+  => renderPage(heading, Option.some(user), <div class="editor-page">
+    <div class="container page">
+      <div class="row">
+        <div class="col-md-10 offset-md-1 col-xs-12">
+          {errorMessages(errors)}
+          <form method="post" action={action} data-editor-form>
+            <fieldset class="form-group">
+              <input class="form-control form-control-lg" name="title" type="text" placeholder="Article Title" value={titleValue} required />
+            </fieldset>
+            <fieldset class="form-group">
+              <input class="form-control" name="description" type="text" placeholder="What's this article about?" value={descriptionValue} required />
+            </fieldset>
+            <fieldset class="form-group">
+              <textarea class="form-control" name="body" rows="8" placeholder="Write your article (in markdown)" required safe>{bodyValue}</textarea>
+            </fieldset>
+            <fieldset class="form-group">
+              <input class="form-control" id="tag-input" type="text" placeholder="Enter tags" />
+              <div class="tag-list" id="tag-pills">
+                {tags |> Array.map((tag) => EditorTag(tag))}
+              </div>
+              <input type="hidden" name="tagList" value={tags |> Array.join(",")} />
+            </fieldset>
+            <button class="btn btn-lg pull-xs-right btn-primary" type="submit">Publish Article</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>)
+
+ProfileAction = (user: Option<UserRow>, profile: ProfileRecord, returnTo: String) =>
+  isOwner = match user
+    | Some(account) when account.username #= profile.username => true
+    | _ => false
+  => match isOwner
+    | true =>
+        <a class="btn btn-sm btn-outline-secondary action-btn" href="/settings">Edit Profile Settings</a>
+    | false => FollowButton(profile.username, profile.following, returnTo)
+
+export profilePage = (user: Option<UserRow>, profile: ProfileRecord, result: ArticleListResult, favoritesTab: Boolean, page: Number) =>
+  basePath = match favoritesTab
+    | true => "/profile/{profile.username}/favorites"
+    | false => "/profile/{profile.username}"
+  returnTo = match favoritesTab
+    | true => "/profile/{profile.username}/favorites"
+    | false => "/profile/{profile.username}"
+  => renderPage(profile.username, user, <div class="profile-page">
+    <div class="user-info">
+      <div class="container">
+        <div class="row">
+          <div class="col-xs-12 col-md-10 offset-md-1">
+            <img class="user-img" src={avatarSrc(profile.image)} />
+            <h4 safe>{profile.username}</h4>
+            {bioBlock(profile.bio)}
+            {ProfileAction(user, profile, returnTo)}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="container">
+      <div class="row">
+        <div class="col-xs-12 col-md-10 offset-md-1">
+          <div class="articles-toggle">
+            <ul class="nav nav-pills outline-active">
+              <li class="nav-item">
+                <a class={match favoritesTab | false => "nav-link active" | true => "nav-link"} href="/profile/{profile.username}">My Articles</a>
+              </li>
+              <li class="nav-item">
+                <a class={match favoritesTab | true => "nav-link active" | false => "nav-link"} href="/profile/{profile.username}/favorites">Favorited Articles</a>
+              </li>
+            </ul>
+          </div>
+          {ArticleList(result, returnTo, user, "")}
+          {Pagination(page, result.articlesCount, basePath)}
+        </div>
+      </div>
+    </div>
+  </div>)
+
+CommentModOptions = (comment: CommentRecord, slug: String, viewer: Option<UserRow>) =>
+  isAuthor = match viewer
+    | Some(account) when account.username #= comment.author.username => true
+    | _ => false
+  => match isAuthor
+    | true =>
+        <span class="mod-options">
+          <form method="post" action="/article/{slug}/comments/{comment.id}/delete" class="inline-form">
+            <button type="submit" class="link-button" aria-label="Delete comment"><i class="ion-trash-a">×</i></button>
+          </form>
+        </span>
+    | false => ""
+
+CommentCard = (comment: CommentRecord, slug: String, viewer: Option<UserRow>) =>
+  <div class="card">
+    <div class="card-block">
+      <p class="card-text" safe>{comment.body}</p>
+    </div>
+    <div class="card-footer">
+      <a class="comment-author" href="/profile/{comment.author.username}">
+        <img class="comment-author-img" src={avatarSrc(comment.author.image)} />
+      </a>
+      <a class="comment-author" href="/profile/{comment.author.username}" safe>{comment.author.username}</a>
+      <span class="date-posted">{comment.createdAt}</span>
+      {CommentModOptions(comment, slug, viewer)}
+    </div>
+  </div>
+
+CommentForm = (slug: String, viewer: Option<UserRow>) =>
+  match viewer
+    | Some(_) =>
+        <div class="card comment-form">
+          <div class="card-block">
+            <form method="post" action="/article/{slug}/comments">
+              <textarea class="form-control" name="body" placeholder="Write a comment..." rows="3" required></textarea>
+              <div class="card-footer">
+                <button class="btn btn-sm btn-primary" type="submit">Post Comment</button>
+              </div>
+            </form>
+          </div>
+        </div>
+    | None =>
+        <p><a href="/login">Sign in</a> or <a href="/register">sign up</a> to add comments on this article.</p>
+
+ArticleAuthorActions = (user: Option<UserRow>, article: ArticleRecord) =>
+  isAuthor = match user
+    | Some(account) when account.username #= article.author.username => true
+    | _ => false
+  returnTo = "/article/{article.slug}"
+  => match isAuthor
+    | true =>
+        <>
+          <a class="btn btn-sm btn-outline-secondary" href="/editor/{article.slug}">Edit Article</a>
+          <form method="post" action="/editor/{article.slug}/delete" class="inline-form">
+            <button type="submit" class="btn btn-sm btn-outline-danger">Delete Article</button>
+          </form>
+        </>
+    | false => FollowButton(article.author.username, article.author.following, returnTo)
+
+export articlePage = (user: Option<UserRow>, article: ArticleRecord, comments: Array<CommentRecord>, errors: Array<String>) =>
+  returnTo = "/article/{article.slug}"
+  paragraphs = article.body |> String.split("\n")
+  => renderPage(article.title, user, <div class="article-page">
+    <div class="banner">
+      <div class="container">
+        <h1 safe>{article.title}</h1>
+        <div class="article-meta">
+          <a href="/profile/{article.author.username}">
+            <img src={avatarSrc(article.author.image)} />
+          </a>
+          <div class="info">
+            <a href="/profile/{article.author.username}" class="author" safe>{article.author.username}</a>
+            <span class="date" safe>{article.createdAt}</span>
+          </div>
+          <div class="article-actions">
+            {ArticleAuthorActions(user, article)}
+            {FavoriteButton(article.slug, article.favorited, article.favoritesCount, returnTo, "Article")}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="container page">
+      {errorMessages(errors)}
+      <div class="row article-content">
+        <div class="col-md-12">
+          {paragraphs |> Array.map((paragraph) => <p safe>{paragraph}</p>)}
+          <ul class="tag-list">
+            {article.tagList |> Array.map((tag) => <li class="tag-default tag-pill tag-outline" safe>{tag}</li>)}
+          </ul>
+        </div>
+      </div>
+      <hr />
+      <div class="row">
+        <div class="col-xs-12 col-md-8 offset-md-2">
+          {CommentForm(article.slug, user)}
+          {comments |> Array.map((comment) => CommentCard(comment, article.slug, user))}
+        </div>
+      </div>
+    </div>
+  </div>)
+
+export errorPage = (user: Option<UserRow>, message: String) =>
+  renderPage("Not found", user, <div class="container page">
+    <div class="row">
+      <div class="col-md-8 offset-md-2">
+        <h1>Something went wrong</h1>
+        <p safe>{message}</p>
+        <a href="/">Back to home</a>
+      </div>
+    </div>
+  </div>)

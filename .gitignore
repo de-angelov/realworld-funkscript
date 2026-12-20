@@ -31,3 +31,12 @@ Thumbs.db
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# build output and local database
+/ts-dist
+/js-dist
+/conduit.sqlite
+/conduit.sqlite-*
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

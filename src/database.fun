@@ -1,0 +1,641 @@
+// SQLite data-access layer. All statements live behind the Database service.
+import { Config, Effect, Layer, Option, Schema } from "effect"
+import { SqlClient, SqlSchema } from "effect/sql"
+import { SqliteClient } from "@effect/sql-sqlite-node"
+import {
+  ArticleFilter,
+  ArticleOwnership,
+  ArticleRow,
+  ArticleSummaryRow,
+  CommentAndViewer,
+  CommentOwnership,
+  CommentRow,
+  CountRow,
+  InsertedId,
+  ProfileRow,
+  TagRow,
+  UserRow,
+} from "./domain.js"
+import { DatabaseError } from "./errors.js"
+
+schema UserUpdate = {
+  id: Number
+  username: String
+  email: String
+  passwordHash: String
+  bio: String
+  image: String
+}
+
+schema NewSession = {
+  token: String
+  userId: Number
+}
+
+schema NewArticle = {
+  slug: String
+  title: String
+  description: String
+  body: String
+  authorId: Number
+}
+
+schema ArticleUpdate = {
+  id: Number
+  slug: String
+  title: String
+  description: String
+  body: String
+}
+
+schema SlugRequest = {
+  slug: String
+}
+
+schema ArticleAndViewer = {
+  slug: String
+  viewerId: Number
+}
+
+schema ArticleIdRequest = {
+  articleId: Number
+}
+
+schema TagInput = {
+  name: String
+}
+
+schema ArticleTagLink = {
+  articleId: Number
+  name: String
+}
+
+schema FavoriteRequest = {
+  userId: Number
+  articleId: Number
+}
+
+schema FeedRequest = {
+  viewerId: Number
+  limit: Number
+  offset: Number
+}
+
+schema ViewerRequest = {
+  viewerId: Number
+}
+
+schema CommentListRequest = {
+  articleId: Number
+  viewerId: Number
+}
+
+schema NewComment = {
+  articleId: Number
+  authorId: Number
+  body: String
+}
+
+schema CommentIdRequest = {
+  id: Number
+}
+
+schema ProfileRequest = {
+  username: String
+  viewerId: Number
+}
+
+schema FollowRequest = {
+  followerId: Number
+  followingId: Number
+}
+
+schema Empty = {}
+
+dbError = () => DatabaseError({ message: "Database query failed." })
+
+sqliteConfig =
+  Config.all({
+    filename: Config.String("DATABASE_PATH") |> withDefault("conduit.sqlite")
+  })
+
+sqliteLayer = SqliteClient.layerConfig(sqliteConfig)
+
+export service Database = {
+  findUserByEmail: (email: String) => Effect<Option<UserRow>, DatabaseError>
+  findUserByUsername: (username: String) => Effect<Option<UserRow>, DatabaseError>
+  findUserById: (id: Number) => Effect<Option<UserRow>, DatabaseError>
+  insertUser: (username: String, email: String, passwordHash: String, bio: String, image: String) => Effect<Number, DatabaseError>
+  updateUser: (id: Number, username: String, email: String, passwordHash: String, bio: String, image: String) => Effect<Void, DatabaseError>
+  createSession: (token: String, userId: Number) => Effect<Void, DatabaseError>
+  findUserByToken: (token: String) => Effect<Option<UserRow>, DatabaseError>
+  deleteSession: (token: String) => Effect<Void, DatabaseError>
+  slugExists: (slug: String) => Effect<Boolean, DatabaseError>
+  insertArticle: (slug: String, title: String, description: String, body: String, authorId: Number) => Effect<Number, DatabaseError>
+  replaceArticleTags: (articleId: Number, tags: Array<String>) => Effect<Void, DatabaseError>
+  tagsForArticle: (articleId: Number) => Effect<Array<String>, DatabaseError>
+  findArticleBySlug: (slug: String, viewerId: Number) => Effect<Option<ArticleRow>, DatabaseError>
+  findArticleOwnership: (slug: String) => Effect<Option<ArticleOwnership>, DatabaseError>
+  listArticles: (filter: ArticleFilter) => Effect<Array<ArticleSummaryRow>, DatabaseError>
+  countArticles: (filter: ArticleFilter) => Effect<Number, DatabaseError>
+  listFeedArticles: (viewerId: Number, limit: Number, offset: Number) => Effect<Array<ArticleSummaryRow>, DatabaseError>
+  countFeedArticles: (viewerId: Number) => Effect<Number, DatabaseError>
+  updateArticle: (id: Number, slug: String, title: String, description: String, body: String) => Effect<Void, DatabaseError>
+  deleteArticle: (id: Number) => Effect<Void, DatabaseError>
+  favoriteArticle: (userId: Number, articleId: Number) => Effect<Void, DatabaseError>
+  unfavoriteArticle: (userId: Number, articleId: Number) => Effect<Void, DatabaseError>
+  listTags: () => Effect<Array<String>, DatabaseError>
+  findProfileByUsername: (username: String, viewerId: Number) => Effect<Option<ProfileRow>, DatabaseError>
+  followUser: (followerId: Number, followingId: Number) => Effect<Void, DatabaseError>
+  unfollowUser: (followerId: Number, followingId: Number) => Effect<Void, DatabaseError>
+  listComments: (articleId: Number, viewerId: Number) => Effect<Array<CommentRow>, DatabaseError>
+  insertComment: (articleId: Number, authorId: Number, body: String) => Effect<Number, DatabaseError>
+  findCommentById: (id: Number, viewerId: Number) => Effect<Option<CommentRow>, DatabaseError>
+  findCommentOwnership: (id: Number) => Effect<Option<CommentOwnership>, DatabaseError>
+  deleteComment: (id: Number) => Effect<Void, DatabaseError>
+}
+DatabaseCore = Layer.effect(Database, effect {
+  sql <- SqlClient.SqlClient
+
+  _ <- sql`
+    PRAGMA foreign_keys = ON
+  ` |> Effect.mapError(dbError)
+
+  _ <- sql`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      bio TEXT NOT NULL DEFAULT '',
+      image TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )
+  ` |> Effect.mapError(dbError)
+
+  _ <- sql`
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+7 days'))
+    )
+  ` |> Effect.mapError(dbError)
+
+  _ <- sql`
+    CREATE TABLE IF NOT EXISTS articles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      slug TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      body TEXT NOT NULL,
+      author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )
+  ` |> Effect.mapError(dbError)
+
+  _ <- sql`
+    CREATE TABLE IF NOT EXISTS tags (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE
+    )
+  ` |> Effect.mapError(dbError)
+
+  _ <- sql`
+    CREATE TABLE IF NOT EXISTS article_tags (
+      article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+      tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+      PRIMARY KEY (article_id, tag_id)
+    )
+  ` |> Effect.mapError(dbError)
+
+  _ <- sql`
+    CREATE TABLE IF NOT EXISTS favorites (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+      PRIMARY KEY (user_id, article_id)
+    )
+  ` |> Effect.mapError(dbError)
+
+  _ <- sql`
+    CREATE TABLE IF NOT EXISTS follows (
+      follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      following_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (follower_id, following_id)
+    )
+  ` |> Effect.mapError(dbError)
+
+  _ <- sql`
+    CREATE TABLE IF NOT EXISTS comments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+      author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )
+  ` |> Effect.mapError(dbError)
+
+  selectUserByEmail = SqlSchema.findOneOption({
+    Request: Schema.String
+    Result: UserRow
+    execute: (email) => sql`
+      SELECT id, username, email, password_hash AS passwordHash, bio, image
+      FROM users WHERE email = ${email} LIMIT 1
+    `
+  })
+
+  selectUserByUsername = SqlSchema.findOneOption({
+    Request: Schema.String
+    Result: UserRow
+    execute: (username) => sql`
+      SELECT id, username, email, password_hash AS passwordHash, bio, image
+      FROM users WHERE username = ${username} LIMIT 1
+    `
+  })
+
+  selectUserById = SqlSchema.findOneOption({
+    Request: Schema.Number
+    Result: UserRow
+    execute: (id) => sql`
+      SELECT id, username, email, password_hash AS passwordHash, bio, image
+      FROM users WHERE id = ${id} LIMIT 1
+    `
+  })
+
+  insertUserRow = SqlSchema.findOne({
+    Request: Schema.Struct({
+      username: Schema.String
+      email: Schema.String
+      passwordHash: Schema.String
+      bio: Schema.String
+      image: Schema.String
+    })
+    Result: InsertedId
+    execute: (req) => sql`
+      INSERT INTO users (username, email, password_hash, bio, image)
+      VALUES (${req.username}, ${req.email}, ${req.passwordHash}, ${req.bio}, ${req.image})
+      RETURNING id
+    `
+  })
+
+  updateUserRow = SqlSchema.void({
+    Request: UserUpdate
+    execute: (req) => sql`
+      UPDATE users
+      SET username = ${req.username}, email = ${req.email}, password_hash = ${req.passwordHash},
+          bio = ${req.bio}, image = ${req.image}
+      WHERE id = ${req.id}
+    `
+  })
+
+  insertSessionRow = SqlSchema.void({
+    Request: NewSession
+    execute: (req) => sql`
+      INSERT INTO sessions (token, user_id) VALUES (${req.token}, ${req.userId})
+    `
+  })
+
+  selectUserByToken = SqlSchema.findOneOption({
+    Request: Schema.String
+    Result: UserRow
+    execute: (token) => sql`
+      SELECT u.id AS id, u.username AS username, u.email AS email,
+             u.password_hash AS passwordHash, u.bio AS bio, u.image AS image
+      FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token = ${token} AND s.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      LIMIT 1
+    `
+  })
+
+  deleteSessionRow = SqlSchema.void({
+    Request: Schema.String
+    execute: (token) => sql`DELETE FROM sessions WHERE token = ${token}`
+  })
+
+  selectSlug = SqlSchema.findOneOption({
+    Request: Schema.String
+    Result: InsertedId
+    execute: (slug) => sql`SELECT id FROM articles WHERE slug = ${slug} LIMIT 1`
+  })
+
+  insertArticleRow = SqlSchema.findOne({
+    Request: NewArticle
+    Result: InsertedId
+    execute: (req) => sql`
+      INSERT INTO articles (slug, title, description, body, author_id)
+      VALUES (${req.slug}, ${req.title}, ${req.description}, ${req.body}, ${req.authorId})
+      RETURNING id
+    `
+  })
+
+  deleteArticleTagsRow = SqlSchema.void({
+    Request: ArticleIdRequest
+    execute: (req) => sql`DELETE FROM article_tags WHERE article_id = ${req.articleId}`
+  })
+
+  insertTagRow = SqlSchema.void({
+    Request: TagInput
+    execute: (req) => sql`INSERT INTO tags (name) VALUES (${req.name}) ON CONFLICT(name) DO NOTHING`
+  })
+
+  linkTagRow = SqlSchema.void({
+    Request: ArticleTagLink
+    execute: (req) => sql`
+      INSERT INTO article_tags (article_id, tag_id)
+      SELECT ${req.articleId}, id FROM tags WHERE name = ${req.name}
+      ON CONFLICT(article_id, tag_id) DO NOTHING
+    `
+  })
+
+  selectTagsForArticle = SqlSchema.findAll({
+    Request: ArticleIdRequest
+    Result: TagRow
+    execute: (req) => sql`
+      SELECT t.name AS name
+      FROM article_tags at JOIN tags t ON t.id = at.tag_id
+      WHERE at.article_id = ${req.articleId}
+      ORDER BY at.rowid
+    `
+  })
+
+  selectArticleBySlug = SqlSchema.findOneOption({
+    Request: ArticleAndViewer
+    Result: ArticleRow
+    execute: (req) => sql`
+      SELECT a.id AS id, a.slug AS slug, a.title AS title, a.description AS description, a.body AS body,
+             a.created_at AS createdAt, a.updated_at AS updatedAt,
+             u.id AS authorId, u.username AS authorUsername, u.bio AS authorBio, u.image AS authorImage,
+             (SELECT COUNT(*) FROM favorites f WHERE f.article_id = a.id) AS favoritesCount,
+             EXISTS(SELECT 1 FROM favorites fv WHERE fv.article_id = a.id AND fv.user_id = ${req.viewerId}) AS favorited,
+             EXISTS(SELECT 1 FROM follows fo WHERE fo.follower_id = ${req.viewerId} AND fo.following_id = a.author_id) AS authorFollowing
+      FROM articles a JOIN users u ON u.id = a.author_id
+      WHERE a.slug = ${req.slug}
+      LIMIT 1
+    `
+  })
+
+  selectArticleOwnership = SqlSchema.findOneOption({
+    Request: Schema.String
+    Result: ArticleOwnership
+    execute: (slug) => sql`SELECT id, author_id AS authorId FROM articles WHERE slug = ${slug} LIMIT 1`
+  })
+
+  selectArticleList = SqlSchema.findAll({
+    Request: ArticleFilter
+    Result: ArticleSummaryRow
+    execute: (req) => sql`
+      SELECT a.id AS id, a.slug AS slug, a.title AS title, a.description AS description,
+             a.created_at AS createdAt, a.updated_at AS updatedAt,
+             u.id AS authorId, u.username AS authorUsername, u.bio AS authorBio, u.image AS authorImage,
+             (SELECT COUNT(*) FROM favorites f WHERE f.article_id = a.id) AS favoritesCount,
+             EXISTS(SELECT 1 FROM favorites fv WHERE fv.article_id = a.id AND fv.user_id = ${req.viewerId}) AS favorited,
+             EXISTS(SELECT 1 FROM follows fo WHERE fo.follower_id = ${req.viewerId} AND fo.following_id = a.author_id) AS authorFollowing
+      FROM articles a JOIN users u ON u.id = a.author_id
+      WHERE (${req.tag} = '' OR EXISTS (SELECT 1 FROM article_tags at JOIN tags t ON t.id = at.tag_id WHERE at.article_id = a.id AND t.name = ${req.tag}))
+        AND (${req.author} = '' OR u.username = ${req.author})
+        AND (${req.favorited} = '' OR EXISTS (SELECT 1 FROM favorites ff JOIN users fu ON fu.id = ff.user_id WHERE ff.article_id = a.id AND fu.username = ${req.favorited}))
+      ORDER BY a.created_at DESC, a.id DESC
+      LIMIT ${req.limit} OFFSET ${req.offset}
+    `
+  })
+
+  selectArticleCount = SqlSchema.findOne({
+    Request: ArticleFilter
+    Result: CountRow
+    execute: (req) => sql`
+      SELECT COUNT(*) AS count
+      FROM articles a JOIN users u ON u.id = a.author_id
+      WHERE (${req.tag} = '' OR EXISTS (SELECT 1 FROM article_tags at JOIN tags t ON t.id = at.tag_id WHERE at.article_id = a.id AND t.name = ${req.tag}))
+        AND (${req.author} = '' OR u.username = ${req.author})
+        AND (${req.favorited} = '' OR EXISTS (SELECT 1 FROM favorites ff JOIN users fu ON fu.id = ff.user_id WHERE ff.article_id = a.id AND fu.username = ${req.favorited}))
+    `
+  })
+
+  selectFeedList = SqlSchema.findAll({
+    Request: FeedRequest
+    Result: ArticleSummaryRow
+    execute: (req) => sql`
+      SELECT a.id AS id, a.slug AS slug, a.title AS title, a.description AS description,
+             a.created_at AS createdAt, a.updated_at AS updatedAt,
+             u.id AS authorId, u.username AS authorUsername, u.bio AS authorBio, u.image AS authorImage,
+             (SELECT COUNT(*) FROM favorites f WHERE f.article_id = a.id) AS favoritesCount,
+             EXISTS(SELECT 1 FROM favorites fv WHERE fv.article_id = a.id AND fv.user_id = ${req.viewerId}) AS favorited,
+             EXISTS(SELECT 1 FROM follows fo WHERE fo.follower_id = ${req.viewerId} AND fo.following_id = a.author_id) AS authorFollowing
+      FROM articles a JOIN users u ON u.id = a.author_id
+      WHERE EXISTS (SELECT 1 FROM follows fo WHERE fo.follower_id = ${req.viewerId} AND fo.following_id = a.author_id)
+      ORDER BY a.created_at DESC, a.id DESC
+      LIMIT ${req.limit} OFFSET ${req.offset}
+    `
+  })
+
+  selectFeedCount = SqlSchema.findOne({
+    Request: ViewerRequest
+    Result: CountRow
+    execute: (req) => sql`
+      SELECT COUNT(*) AS count
+      FROM articles a
+      WHERE EXISTS (SELECT 1 FROM follows fo WHERE fo.follower_id = ${req.viewerId} AND fo.following_id = a.author_id)
+    `
+  })
+
+  updateArticleRow = SqlSchema.void({
+    Request: ArticleUpdate
+    execute: (req) => sql`
+      UPDATE articles
+      SET slug = ${req.slug}, title = ${req.title}, description = ${req.description}, body = ${req.body},
+          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      WHERE id = ${req.id}
+    `
+  })
+
+  deleteArticleRow = SqlSchema.void({
+    Request: ArticleIdRequest
+    execute: (req) => sql`DELETE FROM articles WHERE id = ${req.articleId}`
+  })
+
+  insertFavoriteRow = SqlSchema.void({
+    Request: FavoriteRequest
+    execute: (req) => sql`
+      INSERT INTO favorites (user_id, article_id) VALUES (${req.userId}, ${req.articleId})
+      ON CONFLICT(user_id, article_id) DO NOTHING
+    `
+  })
+
+  deleteFavoriteRow = SqlSchema.void({
+    Request: FavoriteRequest
+    execute: (req) => sql`DELETE FROM favorites WHERE user_id = ${req.userId} AND article_id = ${req.articleId}`
+  })
+
+  selectAllTags = SqlSchema.findAll({
+    Request: Empty
+    Result: TagRow
+    execute: (_) => sql`
+      SELECT DISTINCT t.name AS name
+      FROM tags t JOIN article_tags at ON at.tag_id = t.id
+      ORDER BY t.name
+    `
+  })
+
+  selectProfileByUsername = SqlSchema.findOneOption({
+    Request: ProfileRequest
+    Result: ProfileRow
+    execute: (req) => sql`
+      SELECT u.id AS id, u.username AS username, u.bio AS bio, u.image AS image,
+             EXISTS(SELECT 1 FROM follows f WHERE f.follower_id = ${req.viewerId} AND f.following_id = u.id) AS following
+      FROM users u WHERE u.username = ${req.username} LIMIT 1
+    `
+  })
+
+  insertFollowRow = SqlSchema.void({
+    Request: FollowRequest
+    execute: (req) => sql`
+      INSERT INTO follows (follower_id, following_id) VALUES (${req.followerId}, ${req.followingId})
+      ON CONFLICT(follower_id, following_id) DO NOTHING
+    `
+  })
+
+  deleteFollowRow = SqlSchema.void({
+    Request: FollowRequest
+    execute: (req) => sql`DELETE FROM follows WHERE follower_id = ${req.followerId} AND following_id = ${req.followingId}`
+  })
+
+  selectComments = SqlSchema.findAll({
+    Request: CommentListRequest
+    Result: CommentRow
+    execute: (req) => sql`
+      SELECT c.id AS id, c.body AS body, c.created_at AS createdAt, c.updated_at AS updatedAt,
+             u.id AS authorId, u.username AS authorUsername, u.bio AS authorBio, u.image AS authorImage,
+             EXISTS(SELECT 1 FROM follows fo WHERE fo.follower_id = ${req.viewerId} AND fo.following_id = c.author_id) AS authorFollowing
+      FROM comments c JOIN users u ON u.id = c.author_id
+      WHERE c.article_id = ${req.articleId}
+      ORDER BY c.created_at ASC, c.id ASC
+    `
+  })
+
+  insertCommentRow = SqlSchema.findOne({
+    Request: NewComment
+    Result: InsertedId
+    execute: (req) => sql`
+      INSERT INTO comments (article_id, author_id, body)
+      VALUES (${req.articleId}, ${req.authorId}, ${req.body})
+      RETURNING id
+    `
+  })
+
+  selectCommentById = SqlSchema.findOneOption({
+    Request: CommentAndViewer
+    Result: CommentRow
+    execute: (req) => sql`
+      SELECT c.id AS id, c.body AS body, c.created_at AS createdAt, c.updated_at AS updatedAt,
+             u.id AS authorId, u.username AS authorUsername, u.bio AS authorBio, u.image AS authorImage,
+             EXISTS(SELECT 1 FROM follows fo WHERE fo.follower_id = ${req.viewerId} AND fo.following_id = c.author_id) AS authorFollowing
+      FROM comments c JOIN users u ON u.id = c.author_id
+      WHERE c.id = ${req.id}
+      LIMIT 1
+    `
+  })
+
+  selectCommentOwnership = SqlSchema.findOneOption({
+    Request: CommentIdRequest
+    Result: CommentOwnership
+    execute: (req) => sql`
+      SELECT id, article_id AS articleId, author_id AS authorId FROM comments WHERE id = ${req.id} LIMIT 1
+    `
+  })
+
+  deleteCommentRow = SqlSchema.void({
+    Request: CommentIdRequest
+    execute: (req) => sql`DELETE FROM comments WHERE id = ${req.id}`
+  })
+
+  => {
+    findUserByEmail: (email) => selectUserByEmail(email) |> Effect.mapError(dbError)
+    findUserByUsername: (username) => selectUserByUsername(username) |> Effect.mapError(dbError)
+    findUserById: (id) => selectUserById(id) |> Effect.mapError(dbError)
+    insertUser: (username, email, passwordHash, bio, image) =>
+      insertUserRow({ username, email, passwordHash, bio, image })
+      |> map((row) => row.id)
+      |> Effect.mapError(dbError)
+    updateUser: (id, username, email, passwordHash, bio, image) =>
+      updateUserRow({ id, username, email, passwordHash, bio, image }) |> Effect.mapError(dbError)
+    createSession: (token, userId) =>
+      insertSessionRow({ token, userId }) |> Effect.mapError(dbError)
+    findUserByToken: (token) =>
+      selectUserByToken(token) |> Effect.mapError(dbError)
+    deleteSession: (token) =>
+      deleteSessionRow(token) |> Effect.mapError(dbError)
+    slugExists: (slug) =>
+      selectSlug(slug)
+      |> map(Option.isSome)
+      |> Effect.mapError(dbError)
+    insertArticle: (slug, title, description, body, authorId) =>
+      insertArticleRow({ slug, title, description, body, authorId })
+      |> map((row) => row.id)
+      |> Effect.mapError(dbError)
+    replaceArticleTags: (articleId, tags) =>
+      effect {
+        _ <- deleteArticleTagsRow({ articleId }) |> Effect.mapError(dbError)
+        _ <- Effect.forEach(tags, (name) =>
+          effect {
+            _ <- insertTagRow({ name }) |> Effect.mapError(dbError)
+            _ <- linkTagRow({ articleId, name }) |> Effect.mapError(dbError)
+            => Void
+          }
+        )
+        => Void
+      }
+    tagsForArticle: (articleId) =>
+      selectTagsForArticle({ articleId })
+      |> map((rows) => rows |> Array.map((row) => row.name))
+      |> Effect.mapError(dbError)
+    findArticleBySlug: (slug, viewerId) =>
+      selectArticleBySlug({ slug, viewerId }) |> Effect.mapError(dbError)
+    findArticleOwnership: (slug) =>
+      selectArticleOwnership(slug) |> Effect.mapError(dbError)
+    listArticles: (filter) =>
+      selectArticleList(filter) |> Effect.mapError(dbError)
+    countArticles: (filter) =>
+      selectArticleCount(filter)
+      |> map((row) => row.count)
+      |> Effect.mapError(dbError)
+    listFeedArticles: (viewerId, limit, offset) =>
+      selectFeedList({ viewerId, limit, offset }) |> Effect.mapError(dbError)
+    countFeedArticles: (viewerId) =>
+      selectFeedCount({ viewerId })
+      |> map((row) => row.count)
+      |> Effect.mapError(dbError)
+    updateArticle: (id, slug, title, description, body) =>
+      updateArticleRow({ id, slug, title, description, body }) |> Effect.mapError(dbError)
+    deleteArticle: (id) =>
+      deleteArticleRow({ articleId: id }) |> Effect.mapError(dbError)
+    favoriteArticle: (userId, articleId) =>
+      insertFavoriteRow({ userId, articleId }) |> Effect.mapError(dbError)
+    unfavoriteArticle: (userId, articleId) =>
+      deleteFavoriteRow({ userId, articleId }) |> Effect.mapError(dbError)
+    listTags: () =>
+      selectAllTags({})
+      |> map((rows) => rows |> Array.map((row) => row.name))
+      |> Effect.mapError(dbError)
+    findProfileByUsername: (username, viewerId) =>
+      selectProfileByUsername({ username, viewerId }) |> Effect.mapError(dbError)
+    followUser: (followerId, followingId) =>
+      insertFollowRow({ followerId, followingId }) |> Effect.mapError(dbError)
+    unfollowUser: (followerId, followingId) =>
+      deleteFollowRow({ followerId, followingId }) |> Effect.mapError(dbError)
+    listComments: (articleId, viewerId) =>
+      selectComments({ articleId, viewerId }) |> Effect.mapError(dbError)
+    insertComment: (articleId, authorId, body) =>
+      insertCommentRow({ articleId, authorId, body })
+      |> map((row) => row.id)
+      |> Effect.mapError(dbError)
+    findCommentById: (id, viewerId) =>
+      selectCommentById({ id, viewerId }) |> Effect.mapError(dbError)
+    findCommentOwnership: (id) =>
+      selectCommentOwnership({ id }) |> Effect.mapError(dbError)
+    deleteComment: (id) =>
+      deleteCommentRow({ id }) |> Effect.mapError(dbError)
+  }
+})
+
+export DatabaseLive = Layer.provide(DatabaseCore, sqliteLayer)

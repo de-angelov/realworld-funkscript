@@ -1,23 +1,115 @@
 # ![RealWorld Example App](logo.png)
 
-> ### [YOUR_FRAMEWORK] codebase containing real world examples (CRUD, auth, advanced patterns, etc) that adheres to the [RealWorld](https://github.com/gothinkster/realworld) spec and API.
+> ### FunkScript codebase containing real world examples (CRUD, auth, advanced patterns, etc) that adheres to the [RealWorld](https://github.com/gothinkster/realworld) spec and API.
 
+This is a full-stack implementation of the RealWorld **Conduit** demo app written in [FunkScript](https://github.com/de-angelov/FunkScript). Both the JSON API and the server-rendered frontend live in the same Effect application and share one SQLite database.
 
-### [Demo](https://demo.realworld.build/)&nbsp;&nbsp;&nbsp;&nbsp;[RealWorld](https://github.com/gothinkster/realworld)
+## Stack
 
+- **FunkScript** (`.fun`, `.funx`) compiled to readable TypeScript
+- **Effect 4** — services, layers, typed errors, Schema, HTTP router and server
+- **SQLite** via `@effect/sql-sqlite-node` (no external database required)
+- **@kitajs/html** — server-rendered JSX pages with HTML escaping
+- **PBKDF2-SHA256** password hashing with Effect's `Kdf` and `SecureRandom`
+- **Playwright-free vanilla JS** progressive enhancement for the article tag editor
 
-This codebase was created to demonstrate a fully fledged fullstack application built with **[YOUR_FRAMEWORK]** including CRUD operations, authentication, routing, pagination, and more.
+## Features
 
-We've gone to great lengths to adhere to the **[YOUR_FRAMEWORK]** community styleguides & best practices.
+- Register, login, logout, session cookies and profile settings
+- Articles with unique slugs, tags, favorites, pagination and feeds
+- Comments with author-only deletion
+- Public profiles, follow/unfollow and "Your Feed"
+- Complete RealWorld JSON API under `/api`
+- Server-rendered pages matching the RealWorld routes and selectors
 
-For more information on how to this works with other frontends/backends, head over to the [RealWorld](https://github.com/gothinkster/realworld) repo.
+## Run it
 
+Requires Node.js 22.19 or newer.
 
-# How it works
+```bash
+npm install
+npm run dev      # build and start on http://localhost:3000
+```
 
-> Describe the general architecture of your app here
+Or step by step:
 
-# Getting started
+```bash
+npm run build    # compile .fun/.funx to TypeScript, then to js-dist/*.js
+npm start
+```
 
-> npm install, npm start, etc.
+Open <http://localhost:3000>.
 
+### Configuration
+
+| Variable        | Default          | Description                               |
+| --------------- | ---------------- | ----------------------------------------- |
+| `PORT`          | `3000`           | HTTP port                                 |
+| `HOST`          | `127.0.0.1`      | Bind address                              |
+| `DATABASE_PATH` | `conduit.sqlite` | SQLite database file (created on startup) |
+
+## Verify and test
+
+```bash
+npm run check    # FunkScript type check + idiomatic checks
+npm run verify   # check + full build
+npm test         # build + RealWorld API conformance tests against a temp DB
+```
+
+## Frontend routes
+
+| Route                          | Page                                   |
+| ------------------------------ | -------------------------------------- |
+| `/`                            | Global feed (`?feed=following` for feed) |
+| `/tag/:tag`                    | Articles filtered by tag               |
+| `/login`, `/register`          | Authentication forms                   |
+| `/editor`, `/editor/:slug`     | Create / edit an article               |
+| `/article/:slug`               | Article detail, favorites and comments |
+| `/profile/:username`           | Profile and authored articles          |
+| `/profile/:username/favorites` | Favorited articles                     |
+| `/settings`                    | Profile settings and logout            |
+
+## Backend API
+
+All RealWorld endpoints are implemented under `/api`:
+
+- `POST /api/users`, `POST /api/users/login`
+- `GET /api/user`, `PUT /api/user`
+- `GET /api/profiles/:username`, `POST/DELETE /api/profiles/:username/follow`
+- `GET /api/articles`, `GET /api/articles/feed`, `POST /api/articles`
+- `GET/PUT/DELETE /api/articles/:slug`
+- `POST/DELETE /api/articles/:slug/favorite`
+- `GET/POST /api/articles/:slug/comments`, `DELETE /api/articles/:slug/comments/:id`
+- `GET /api/tags`
+
+Authenticated API requests use `Authorization: Token <token>`. Validation and domain errors follow the RealWorld error format (`{ "errors": { "field": ["message"] } }`).
+
+## Project layout
+
+```text
+src/
+  domain.fun      Schemas, records and validation helpers
+  errors.fun      Tagged domain errors
+  password.fun    PBKDF2 password hashing service
+  database.fun    SQLite schema and data-access service
+  auth.fun        Registration, login, sessions, settings updates
+  articles.fun    Article CRUD, tags, favorites, feeds
+  profiles.fun    Profiles and follow relationships
+  comments.fun    Article comments and ownership rules
+  api.fun         /api JSON HTTP routes and error mapping
+  pages.funx      Server-rendered HTML pages
+  web.fun         Frontend routes and form actions
+  main.fun        Layer composition and HTTP server entrypoint
+public/
+  styles.css      RealWorld Conduit theme
+  app.js          Tag editor progressive enhancement
+  default-avatar.svg
+tests/
+  api.test.mjs    Spawns the built server and runs API conformance checks
+```
+
+## Notes
+
+- The JSON API and the SSR forms share the same Effect services, so all validation, authorization and persistence rules live in one place.
+- Internal records store absent `bio`/`image` as `""`; the JSON boundary (`api.fun`) converts these to `null` per the RealWorld API spec.
+- Sessions are stored in SQLite with a seven-day expiry. This is a demo app and does not include rate limiting or password reset.
