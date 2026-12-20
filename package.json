@@ -8,10 +8,14 @@
     "check": "funkscript check src --idiomatic",
     "build": "npm run codegen && node -e \"require('node:fs').rmSync('js-dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
     "typecheck": "npm run check && npm run codegen && tsc -p tsconfig.build.json --noEmit",
-    "verify": "npm run check && npm run build",
+    "verify": "npm run check && npm run build && npm run spa:typecheck && npm run spa:build",
     "dev": "npm run build && npm start",
     "start": "node js-dist/main.js",
-    "test": "npm run build && node --test tests/*.test.mjs"
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "spa:dev": "vite --config spa/vite.config.ts",
+    "spa:build": "vite build --config spa/vite.config.ts",
+    "spa:typecheck": "tsc -p spa/tsconfig.json --noEmit",
+    "spa:preview": "vite preview --config spa/vite.config.ts"
   },
   "dependencies": {
     "@effect/platform-node": "4.2.1",
@@ -24,7 +28,8 @@
   "devDependencies": {
     "@types/node": "^22.15.0",
     "funkscript": "0.2.31",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
   },
   "engines": {
     "node": ">=22.19"

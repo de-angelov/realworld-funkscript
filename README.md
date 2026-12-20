@@ -48,11 +48,35 @@ Open <http://localhost:3000>.
 | `HOST`          | `127.0.0.1`      | Bind address                              |
 | `DATABASE_PATH` | `conduit.sqlite` | SQLite database file (created on startup) |
 
+## Separate Effect UI SPA
+
+There is also a separate client-side SPA frontend built with the
+[Effect UI](https://effect.website) framework (`effect/ui`), under `spa/`. It
+consumes the same `/api` backend, keeps its session token in `localStorage`,
+and implements the full RealWorld SPA routes and selectors.
+
+```bash
+# terminal 1: API backend (port 3000)
+npm run dev
+
+# terminal 2: Effect UI SPA (port 5173, proxies /api to port 3000)
+npm run spa:dev
+```
+
+Or build and serve the SPA bundle with `vite preview`:
+
+```bash
+npm run spa:build
+npm run spa:preview
+```
+
+See [`spa/README.md`](spa/README.md) for the SPA architecture and scripts.
+
 ## Verify and test
 
 ```bash
 npm run check    # FunkScript type check + idiomatic checks
-npm run verify   # check + full build
+npm run verify   # check + server build + SPA typecheck + SPA build
 npm test         # build + RealWorld API conformance tests against a temp DB
 ```
 
@@ -104,6 +128,8 @@ public/
   styles.css      RealWorld Conduit theme
   app.js          Tag editor progressive enhancement
   default-avatar.svg
+spa/
+  src/            Effect UI SPA (see spa/README.md)
 tests/
   api.test.mjs    Spawns the built server and runs API conformance checks
 ```
