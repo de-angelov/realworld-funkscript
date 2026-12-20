@@ -347,15 +347,16 @@ export Register = Command.make("Register", { args: RegisterArgs }, (args) =>
 
 export UpdateSettings = Command.make("UpdateSettings", { args: UpdateSettingsArgs }, (args) =>
   effect {
-    bodyJson = ts { JSON.stringify({
-      user: {
-        username: args.username,
-        email: args.email,
-        bio: args.bio,
-        image: args.image,
-        ...(args.password === "" ? {} : { password: args.password })
-      }
-    }) }
+    base = {
+      username: args.username
+      email: args.email
+      bio: args.bio
+      image: args.image
+    }
+    user = match args.password
+      | "" => base
+      | password => ({ ...base, password })
+    bodyJson = toJson({ user })
     result <- request("PUT", "/api/user", args.token, bodyJson)
     message = match result.ok
       | false => SettingsFailed(errorMessage(result.status, result.body))

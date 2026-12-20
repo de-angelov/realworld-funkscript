@@ -4,9 +4,10 @@ import { Effect, Layer } from "effect"
 import { Router } from "effect/ui"
 import { BrowserHost, BrowserRouter } from "effect/ui/html"
 import { App } from "./app.fun"
+import { elementById } from "./api.fun"
 import { AppRoute } from "./routes.fun"
 
-container = ts { document.getElementById("app")! }
+container = elementById("app")
 
 appLayer =
   BrowserHost.mount(App, Router.props(AppRoute), container)

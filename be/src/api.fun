@@ -28,8 +28,7 @@ commentResponseJson = (c: CommentRecord) =>
 commentsResponseJson = (comments: Array<CommentRecord>) =>
   ts { ({ comments: comments.map((c) => ({ id: c.id, createdAt: c.createdAt, updatedAt: c.updatedAt, body: c.body, author: { username: c.author.username, bio: c.author.bio === "" ? null : c.author.bio, image: c.author.image === "" ? null : c.author.image, following: c.author.following } })) }) }
 
-tagsResponseJson = (tags: Array<String>) =>
-  ts { ({ tags }) }
+tagsResponseJson = (tags: Array<String>) => ({ tags })
 
 errorsJson = (field: String, message: String) =>
   ts { ({ errors: { [field]: [message] } }) }

@@ -26,4 +26,4 @@ export error CryptoError = {
   message: String
 }
 
-export schema AppError = ts { ValidationError | Conflict | Unauthorized | InvalidCredentials | NotFound | Forbidden | DatabaseError | CryptoError }
+export schema AppError = ValidationError | Conflict | Unauthorized | InvalidCredentials | NotFound | Forbidden | DatabaseError | CryptoError

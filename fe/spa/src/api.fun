@@ -13,14 +13,13 @@ export encodePart = (value: String): String => ts { encodeURIComponent(value) }
 
 export request = (method: String, path: String, token: String, bodyJson: String): Effect<ApiResult> =>
   effect {
-    response <- js fetch(path, ts { ({
-      method,
-      headers: {
-        "Content-Type": "application/json",
-        ...(token === "" ? {} : { Authorization: `Token ${token}` })
-      },
-      ...(bodyJson === "" ? {} : { body: bodyJson })
-    }) })
+    headers = match token
+      | "" => ({ "Content-Type": "application/json" })
+      | token => ({ "Content-Type": "application/json", "Authorization": "Token {token}" })
+    options = match bodyJson
+      | "" => ({ method, headers })
+      | body => ({ method, headers, body })
+    response <- js fetch(path, options)
     body <- js response.text()
     => {
       ok: response.status >= 200 and response.status < 300
@@ -39,3 +38,6 @@ export storeToken = (token: String): Void =>
 
 export storeTokenIfPresent = (token: String): Void =>
   ts { token !== "" ? window.localStorage.setItem("jwtToken", token) : void 0 }
+
+export elementById = (id: String) =>
+  ts { document.getElementById(id)! }
