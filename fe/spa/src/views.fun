@@ -21,9 +21,7 @@ import {
 } from "./messages.fun"
 import { Article, Comment, Profile, User } from "./types.fun"
 
-ts {
-  export type AppH = Html.H<AppMessage>
-}
+schema AppH = Html.H<AppMessage>
 
 textOr = (value: JSNullish<String>, fallback: String): String =>
   match value
@@ -584,8 +582,7 @@ ProfileAction = (h: AppH, model: AppModel, profile: Profile) =>
     | false => FollowButton(h, profile.username, profile.following)
 
 bioBlock = (h: AppH, bio: String) =>
-  trimmed = bio |> trim
-  match trimmed #= ""
+  match (bio |> trim) #= ""
     | true => ""
     | false => h.p(bio)
 

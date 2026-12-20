@@ -290,7 +290,7 @@ settingsSubmitHandler =
           effect {
             form <- HttpServerRequest.schemaBodyUrlParams(SettingsForm) |> mapError(invalidForm)
             fields: UpdateUserFields = match form.password
-              | "" => ts { ({ username: form.username, email: form.email, bio: form.bio, image: form.image }) }
+              | "" => ({ username: form.username, email: form.email, bio: form.bio, image: form.image })
               | password => ({ username: form.username, email: form.email, bio: form.bio, image: form.image, password })
             updated <- auth.updateUser(user, fields)
             => redirectTo("/profile/{updated.username}")

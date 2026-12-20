@@ -82,7 +82,7 @@ Layout = (title: String, user: Option<UserRow>, children: Children) =>
   </html>
 
 renderPage = (title: String, user: Option<UserRow>, content: Children): String =>
-  "<!DOCTYPE html>{Layout(title, user, content)}"
+  "<!DOCTYPE html>{ts { globalThis.String(Layout(title, user, content)) }}"
 
 FollowButton = (username: String, following: Boolean, returnTo: String) =>
   <form method="post" action="/profile/{username}/follow" class="inline-form">

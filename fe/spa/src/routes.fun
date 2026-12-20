@@ -59,7 +59,7 @@ export favoritesHref = (username: String, page: Number): String =>
     | true => AppRoute.Favorites.href({ params: { username }, search: { page } })
     | false => AppRoute.Favorites.href({ params: { username } })
 
-export navigate = (route: AppRoute) => Command.asNoop(ts { Router.push(AppRoute, route) })
+export navigate = (route: AppRoute) => Command.asNoop(Router.push(AppRoute, route))
 
 export homeCommand = () => navigate(AppRoute.Home())
 

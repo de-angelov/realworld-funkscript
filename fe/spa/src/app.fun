@@ -55,10 +55,8 @@ import { AppRoute, articleCommand, homeCommand, loginCommand, profileCommand, ro
 import { Article, Comment, PageData, Profile, User, emptyUser } from "./types.fun"
 import { Navbar, PageContent } from "./views.fun"
 
-ts {
-  export type AppUpdate = Component.Update<AppModel, AppMessage, never, AppProps>;
-  export type AppInit = Component.Init<AppModel, AppMessage, never, AppProps>;
-}
+schema AppUpdate = Component.Update<AppModel, AppMessage, Never, AppProps>
+schema AppInit = Component.Init<AppModel, AppMessage, Never, AppProps>
 
 requiresAuth = (route: AppRoute): Boolean =>
   match route
@@ -461,7 +459,7 @@ updateApp = (step: AppUpdate, message: AppMessage) =>
     | ClickedDeleteComment(id) => handleClickedDeleteComment(step, id)
     | AddedEditorTag => handleAddedEditorTag(step)
     | RemovedEditorTag(tag) => handleRemovedEditorTag(step, tag)
-    | { _tag: "AuthSucceeded", user, token } => handleAuthSucceeded(step, user, token)
+    | AuthSucceeded(user, token) => handleAuthSucceeded(step, user, token)
     | AuthFailed(failure) => step.set({ ...step.model, errors: [failure] })
     | SettingsSucceeded(user) => handleSettingsSucceeded(step, user)
     | SettingsFailed(failure) => step.set({ ...step.model, errors: [failure] })
