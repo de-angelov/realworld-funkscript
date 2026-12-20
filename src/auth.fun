@@ -3,10 +3,11 @@ import { Effect, Layer, Option } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Base64Url } from "effect/encoding"
 import { NodeCrypto } from "@effect/platform-node"
-import { Database, DatabaseLive } from "./database.js"
-import { AuthSession, LoginUserFields, RegisterUserFields, UpdateUserFields, UserRow, validateEmailText, validateNonBlank, validatePasswordText, requireEmail, requireNonBlank, requirePassword, requirePresent } from "./domain.js"
-import { AppError, Conflict, InvalidCredentials, Unauthorized, ValidationError } from "./errors.js"
-import { PasswordHasher, PasswordHasherLive } from "./password.js"
+import { Database, DatabaseLive } from "./database.fun"
+import { AuthSession, UserRow, validateEmailText, validateNonBlank, validatePasswordText, requireEmail, requireNonBlank, requirePassword, requirePresent } from "./domain.fun"
+import { LoginUserFields, RegisterUserFields, UpdateUserFields } from "./payloads.fun"
+import { AppError, Conflict, InvalidCredentials, Unauthorized, ValidationError } from "./errors.fun"
+import { PasswordHasher, PasswordHasherLive } from "./password.fun"
 
 invalidCredentials = () => Effect.fail(InvalidCredentials({ message: "invalid" }))
 
@@ -19,137 +20,171 @@ export service Auth = {
   logout: (token: String) => Effect<Void, AppError>
 }
 
-AuthCore = Layer.effect(Auth, effect {
-  database <- Database
-  passwords <- PasswordHasher
-  random <- SecureRandom.SecureRandom
-
-  newToken = () =>
+export AuthLive =
+  Auth {
     effect {
-      bytes <- random.randomBytes(32)
-      => Base64Url.encode(bytes)
-    }
+      database <- Database
+      passwords <- PasswordHasher
+      random <- SecureRandom.SecureRandom
 
-  createSession = (user: UserRow) =>
-    effect {
-      token <- newToken()
-      _ <- database.createSession(token, user.id)
-      => { user, token }
-    }
+      newToken = () =>
+        effect {
+          bytes <- random.randomBytes(32)
+          => Base64Url.encode(bytes)
+        }
 
-  => {
-    register: (fields) =>
-      effect {
-        username <- requireNonBlank(fields.username, "username")
-        email <- requireEmail(fields.email, "email")
-        password <- requirePassword(fields.password, "password")
+      createSession = (user: UserRow) =>
+        effect {
+          token <- newToken()
+          _ <- database.createSession(token, user.id)
+          => { user, token }
+        }
 
-        takenUsername <- database.findUserByUsername(username)
-        _ <- match takenUsername
-          | Some(_) => Effect.fail(Conflict({ field: "username", message: "has already been taken" }))
-          | None => Effect.void
+      => {
+        register: (fields) =>
+          effect {
+            username <- requireNonBlank(fields.username, "username")
+            email <- requireEmail(fields.email, "email")
+            password <- requirePassword(fields.password, "password")
 
-        takenEmail <- database.findUserByEmail(email)
-        _ <- match takenEmail
-          | Some(_) => Effect.fail(Conflict({ field: "email", message: "has already been taken" }))
-          | None => Effect.void
+            takenUsername <- database.findUserByUsername(username)
+            _ <- match takenUsername
+              | Some(_) => Effect.fail(Conflict({
+                field: "username"
+                message: "has already been taken"
+              }))
+              | None => Effect.void
 
-        passwordHash <- passwords.hash(password)
-        userId <- database.insertUser(username, email, passwordHash, "", "")
-        user: UserRow = { id: userId, username, email, passwordHash, bio: "", image: "" }
-        session <- createSession(user)
-        => session
-      }
+            takenEmail <- database.findUserByEmail(email)
+            _ <- match takenEmail
+              | Some(_) => Effect.fail(Conflict({
+                field: "email"
+                message: "has already been taken"
+              }))
+              | None => Effect.void
 
-    login: (fields) =>
-      effect {
-        email <- requireEmail(fields.email, "email")
-        password <- requirePresent(fields.password, "password")
-        found <- database.findUserByEmail(email)
-        user <- match found
-          | None => invalidCredentials()
-          | Some(row) => Effect.succeed(row)
-        valid <- passwords.verify(password, user.passwordHash)
-        session <- match valid
-          | true => createSession(user)
-          | false => invalidCredentials()
-        => session
-      }
-
-    requireUser: (token) =>
-      match token
-        | None => Effect.fail(Unauthorized({ message: "is missing" }))
-        | Some(value) =>
-            effect {
-              found <- database.findUserByToken(value)
-              user <- match found
-                | None => Effect.fail(Unauthorized({ message: "invalid" }))
-                | Some(row) => Effect.succeed(row)
-              => user
+            passwordHash <- passwords.hash(password)
+            userId <- database.insertUser(username, email, passwordHash, "", "")
+            user: UserRow = {
+              id: userId
+              username
+              email
+              passwordHash
+              bio: ""
+              image: ""
             }
+            session <- createSession(user)
+            => session
+          }
 
-    optionalUser: (token) =>
-      match token
-        | None => Effect.succeed(Option.none())
-        | Some(value) => database.findUserByToken(value)
+        login: (fields) =>
+          effect {
+            email <- requireEmail(fields.email, "email")
+            password <- requirePresent(fields.password, "password")
+            found <- database.findUserByEmail(email)
+            user <- match found
+              | None => invalidCredentials()
+              | Some(row) => Effect.succeed(row)
+            valid <- passwords.verify(password, user.passwordHash)
+            session <- match valid
+              | true => createSession(user)
+              | false => invalidCredentials()
+            => session
+          }
 
-    updateUser: (user, fields) =>
-      effect {
-        usernameField: JSNullish<String> = fields.username
-        emailField: JSNullish<String> = fields.email
-        passwordField: JSNullish<String> = fields.password
-        bioField: JSNullish<String> = fields.bio
-        imageField: JSNullish<String> = fields.image
+        requireUser: (token) =>
+          match token
+            | None => Effect.fail(Unauthorized({ message: "is missing" }))
+            | Some(value) =>
+                effect {
+                  found <- database.findUserByToken(value)
+                  user <- match found
+                    | None => Effect.fail(Unauthorized({ message: "invalid" }))
+                    | Some(row) => Effect.succeed(row)
+                  => user
+                }
 
-        username <- match usernameField
-          | Failure(Undefined) => Effect.succeed(user.username)
-          | Failure(Null) => Effect.fail(ValidationError({ field: "username", message: "can't be blank" }))
-          | Success(text) => validateNonBlank(text, "username")
+        optionalUser: (token) =>
+          match token
+            | None => Effect.succeed(Option.none())
+            | Some(value) => database.findUserByToken(value)
 
-        email <- match emailField
-          | Failure(Undefined) => Effect.succeed(user.email)
-          | Failure(Null) => Effect.fail(ValidationError({ field: "email", message: "can't be blank" }))
-          | Success(text) => validateEmailText(text, "email")
+        updateUser: (user, fields) =>
+          effect {
+            usernameField: JSNullish<String> = fields.username
+            emailField: JSNullish<String> = fields.email
+            passwordField: JSNullish<String> = fields.password
+            bioField: JSNullish<String> = fields.bio
+            imageField: JSNullish<String> = fields.image
 
-        passwordHash <- match passwordField
-          | Failure(Undefined) => Effect.succeed(user.passwordHash)
-          | Failure(Null) => Effect.fail(ValidationError({ field: "password", message: "can't be blank" }))
-          | Success(text) =>
-              effect {
-                password <- validatePasswordText(text, "password")
-                hash <- passwords.hash(password)
-                => hash
-              }
+            username <- match usernameField
+              | Failure(Undefined) => Effect.succeed(user.username)
+              | Failure(Null) => Effect.fail(ValidationError({
+                field: "username"
+                message: "can't be blank"
+              }))
+              | Success(text) => validateNonBlank(text, "username")
 
-        bio <- match bioField
-          | Failure(Undefined) => Effect.succeed(user.bio)
-          | Failure(Null) => Effect.succeed("")
-          | Success(text) => Effect.succeed(text |> String.trim)
+            email <- match emailField
+              | Failure(Undefined) => Effect.succeed(user.email)
+              | Failure(Null) => Effect.fail(ValidationError({ field: "email", message: "can't be blank" }))
+              | Success(text) => validateEmailText(text, "email")
 
-        image <- match imageField
-          | Failure(Undefined) => Effect.succeed(user.image)
-          | Failure(Null) => Effect.succeed("")
-          | Success(text) => Effect.succeed(text |> String.trim)
+            passwordHash <- match passwordField
+              | Failure(Undefined) => Effect.succeed(user.passwordHash)
+              | Failure(Null) => Effect.fail(ValidationError({
+                field: "password"
+                message: "can't be blank"
+              }))
+              | Success(text) =>
+                  effect {
+                    password <- validatePasswordText(text, "password")
+                    hash <- passwords.hash(password)
+                    => hash
+                  }
 
-        emailOwner <- database.findUserByEmail(email)
-        _ <- match emailOwner
-          | Some(other) when other.id #! user.id =>
-              Effect.fail(Conflict({ field: "email", message: "has already been taken" }))
-          | _ => Effect.void
+            bio <- match bioField
+              | Failure(Undefined) => Effect.succeed(user.bio)
+              | Failure(Null) => Effect.succeed("")
+              | Success(text) => Effect.succeed(text |> trim)
 
-        usernameOwner <- database.findUserByUsername(username)
-        _ <- match usernameOwner
-          | Some(other) when other.id #! user.id =>
-              Effect.fail(Conflict({ field: "username", message: "has already been taken" }))
-          | _ => Effect.void
+            image <- match imageField
+              | Failure(Undefined) => Effect.succeed(user.image)
+              | Failure(Null) => Effect.succeed("")
+              | Success(text) => Effect.succeed(text |> trim)
 
-        _ <- database.updateUser(user.id, username, email, passwordHash, bio, image)
-        => { id: user.id, username, email, passwordHash, bio, image }
+            emailOwner <- database.findUserByEmail(email)
+            _ <- match emailOwner
+              | Some(other) when other.id #! user.id =>
+                  Effect.fail(Conflict({
+                    field: "email"
+                    message: "has already been taken"
+                  }))
+              | _ => Effect.void
+
+            usernameOwner <- database.findUserByUsername(username)
+            _ <- match usernameOwner
+              | Some(other) when other.id #! user.id =>
+                  Effect.fail(Conflict({
+                    field: "username"
+                    message: "has already been taken"
+                  }))
+              | _ => Effect.void
+
+            _ <- database.updateUser(user.id, username, email, passwordHash, bio, image)
+            => {
+              id: user.id
+              username
+              email
+              passwordHash
+              bio
+              image
+            }
+          }
+
+        logout: (token) =>
+          database.deleteSession(token)
       }
-
-    logout: (token) =>
-      database.deleteSession(token)
+    }
   }
-})
-
-export AuthLive = Layer.provide(AuthCore, Layer.mergeAll(DatabaseLive, PasswordHasherLive, NodeCrypto.layer))
+  |> provide(Layer.mergeAll(DatabaseLive, PasswordHasherLive, NodeCrypto.layer))

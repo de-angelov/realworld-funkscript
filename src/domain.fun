@@ -1,58 +1,5 @@
 // Domain records and boundary schemas for the Conduit API.
-import { ValidationError } from "./errors.js"
-
-// Raw JSON request shapes at the HTTP boundary.
-ts {
-  export interface RegisterUserRaw {
-    username?: string | null;
-    email?: string | null;
-    password?: string | null;
-  }
-  export interface LoginUserRaw {
-    email?: string | null;
-    password?: string | null;
-  }
-  export interface UpdateUserRaw {
-    username?: string | null;
-    email?: string | null;
-    password?: string | null;
-    bio?: string | null;
-    image?: string | null;
-  }
-  export interface NewArticleRaw {
-    title?: string | null;
-    description?: string | null;
-    body?: string | null;
-    tagList?: string[] | null;
-  }
-  export interface UpdateArticleRaw {
-    title?: string | null;
-    description?: string | null;
-    body?: string | null;
-    tagList?: string[] | null;
-  }
-  export interface NewCommentRaw {
-    body?: string | null;
-  }
-}
-
-export schema RegisterUserFields = from ts<RegisterUserRaw>
-export schema RegisterUserBody = { user: RegisterUserFields }
-
-export schema LoginUserFields = from ts<LoginUserRaw>
-export schema LoginUserBody = { user: LoginUserFields }
-
-export schema UpdateUserFields = from ts<UpdateUserRaw>
-export schema UpdateUserBody = { user: UpdateUserFields }
-
-export schema NewArticleFields = from ts<NewArticleRaw>
-export schema NewArticleBody = { article: NewArticleFields }
-
-export schema UpdateArticleFields = from ts<UpdateArticleRaw>
-export schema UpdateArticleBody = { article: UpdateArticleFields }
-
-export schema NewCommentFields = from ts<NewCommentRaw>
-export schema NewCommentBody = { comment: NewCommentFields }
+import { ValidationError } from "./errors.fun"
 
 export schema UserRow = {
   id: Number
@@ -219,10 +166,10 @@ isValidEmail = (value: String) => value |> test(emailPattern)
 
 export slugify = (title: String) =>
   title
-  |> String.toLowerCase
-  |> String.trim
-  |> String.replace(/[^a-z0-9]+/g, "-")
-  |> String.replace(/^-+|-+$/g, "")
+  |> toLowerCase
+  |> trim
+  |> replace(/[^a-z0-9]+/g, "-")
+  |> replace(/^-+|-+$/g, "")
   |> match
     | "" => "article"
     | slug => slug
@@ -230,7 +177,7 @@ export slugify = (title: String) =>
 // Validation helpers shared by the auth and content services.
 export validateNonBlank = (text: String, field: String): Effect<String, ValidationError> =>
   effect {
-    trimmed = text |> String.trim
+    trimmed = text |> trim
     value <- match trimmed
       | "" => Effect.fail(ValidationError({ field, message: "can't be blank" }))
       | present => Effect.succeed(present)

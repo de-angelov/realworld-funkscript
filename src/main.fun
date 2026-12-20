@@ -3,12 +3,12 @@ import { createServer } from "node:http"
 import { Config, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { NodeFileSystem, NodeHttpServer, NodeRuntime } from "@effect/platform-node"
-import { apiRoutes } from "./api.js"
-import { webRoutes } from "./web.js"
-import { AuthLive } from "./auth.js"
-import { ArticlesLive } from "./articles.js"
-import { ProfilesLive } from "./profiles.js"
-import { CommentsLive } from "./comments.js"
+import { apiRoutes } from "./api.fun"
+import { webRoutes } from "./web.fun"
+import { AuthLive } from "./auth.fun"
+import { ArticlesLive } from "./articles.fun"
+import { ProfilesLive } from "./profiles.fun"
+import { CommentsLive } from "./comments.fun"
 
 serverConfig = Config.all({
   host: Config.String("HOST") |> withDefault("127.0.0.1")
@@ -23,6 +23,6 @@ serverLayer =
   HttpRouter.serve(routes)
   |> provide(services)
 
-appLayer = Layer.provide(serverLayer, NodeHttpServer.layerConfig(createServer, serverConfig))
+appLayer = serverLayer |> provide(NodeHttpServer.layerConfig(createServer, serverConfig))
 
 export main = Layer.launch(appLayer) |> NodeRuntime.runMain

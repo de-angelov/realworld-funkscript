@@ -1,17 +1,10 @@
 // Server-rendered HTML pages for the Conduit frontend.
 import type { Children } from "@kitajs/html"
-import {
-  ArticleListResult,
-  ArticleRecord,
-  ArticleSummary,
-  CommentRecord,
-  ProfileRecord,
-  UserRow,
-} from "./domain.js"
+import { ArticleListResult, ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow } from "./domain.fun"
 
 avatarSrc = (image: String) =>
-  absolute = (image |> String.startsWith("http://")) or (image |> String.startsWith("https://"))
-  local = image |> String.startsWith("/")
+  absolute = (image |> startsWith("http://")) or (image |> startsWith("https://"))
+  local = image |> startsWith("/")
   match absolute or local
     | true => image
     | false => "/default-avatar.svg"
@@ -21,11 +14,11 @@ errorMessages = (errors: Array<String>) =>
     | 0 => ""
     | _ =>
         <ul class="error-messages">
-          {errors |> Array.map((message) => <li safe>{message}</li>)}
+          {errors |> map((message) => <li safe>{message}</li>)}
         </ul>
 
 bioBlock = (bio: String) =>
-  match bio |> String.trim
+  match bio |> trim
     | "" => ""
     | text => <p safe>{text}</p>
 
@@ -132,7 +125,7 @@ ArticlePreview = (article: ArticleSummary, returnTo: String, user: Option<UserRo
       <p safe>{article.description}</p>
       <span>Read more...</span>
       <ul class="tag-list">
-        {article.tagList |> Array.map((tag) => <li class="tag-default tag-pill tag-outline" safe>{tag}</li>)}
+        {article.tagList |> map((tag) => <li class="tag-default tag-pill tag-outline" safe>{tag}</li>)}
       </ul>
     </a>
   </div>
@@ -150,7 +143,7 @@ ArticleList = (result: ArticleListResult, returnTo: String, user: Option<UserRow
           | _ => <div class="empty-feed-message">No articles are here... yet.</div>
     | _ =>
         <>
-          {result.articles |> Array.map((article) => ArticlePreview(article, returnTo, user))}
+          {result.articles |> map((article) => ArticlePreview(article, returnTo, user))}
         </>
 
 TagLink = (tag: String) =>
@@ -163,14 +156,14 @@ pageLink = (path: String, page: Number, hasQuery: Boolean) =>
   match page
     | 1 => path
     | _ => match hasQuery
-        | true => "{path}&page={page}"
-        | false => "{path}?page={page}"
+      | true => "{path}&page={page}"
+      | false => "{path}?page={page}"
 
 pageHref = (basePath: String, page: Number) =>
   match basePath
     | "" => pageLink("/", page, false)
     | "/" => pageLink("/", page, false)
-    | path => pageLink(path, page, path |> String.includes("?"))
+    | path => pageLink(path, page, path |> includes("?"))
 
 PageItem = (page: Number, currentPage: Number, basePath: String) =>
   <div class={match page #= currentPage | true => "page-item active" | false => "page-item"}>
@@ -184,7 +177,7 @@ Pagination = (currentPage: Number, totalCount: Number, basePath: String) =>
     | true => ""
     | false =>
         <nav class="pagination">
-          {pages |> Array.map((page) => PageItem(page, currentPage, basePath))}
+          {pages |> map((page) => PageItem(page, currentPage, basePath))}
         </nav>
 
 YourFeedTab = (activeFeed: String) =>
@@ -232,7 +225,7 @@ export homePage = (user: Option<UserRow>, result: ArticleListResult, tags: Array
           <div class="sidebar">
             <p>Popular Tags</p>
             <div class="tag-list">
-              {tags |> Array.map((tag) => TagLink(tag))}
+              {tags |> map((tag) => TagLink(tag))}
             </div>
           </div>
         </div>
@@ -322,24 +315,30 @@ export settingsPage = (user: UserRow, errors: Array<String>) =>
   </div>)
 
 export editorPage = (user: UserRow, article: Option<ArticleRecord>, errors: Array<String>) =>
-  action = match article
-    | Some(record) => "/editor/{record.slug}"
-    | None => "/editor"
-  heading = match article
-    | Some(_) => "Edit Article"
-    | None => "New Article"
-  titleValue = match article
-    | Some(record) => record.title
-    | None => ""
-  descriptionValue = match article
-    | Some(record) => record.description
-    | None => ""
-  bodyValue = match article
-    | Some(record) => record.body
-    | None => ""
-  tags = match article
-    | Some(record) => record.tagList
-    | None => []
+  action =
+    match article
+      | Some(record) => "/editor/{record.slug}"
+      | None => "/editor"
+  heading =
+    match article
+      | Some(_) => "Edit Article"
+      | None => "New Article"
+  titleValue =
+    match article
+      | Some(record) => record.title
+      | None => ""
+  descriptionValue =
+    match article
+      | Some(record) => record.description
+      | None => ""
+  bodyValue =
+    match article
+      | Some(record) => record.body
+      | None => ""
+  tags =
+    match article
+      | Some(record) => record.tagList
+      | None => []
   => renderPage(heading, Option.some(user), <div class="editor-page">
     <div class="container page">
       <div class="row">
@@ -358,9 +357,9 @@ export editorPage = (user: UserRow, article: Option<ArticleRecord>, errors: Arra
             <fieldset class="form-group">
               <input class="form-control" id="tag-input" type="text" placeholder="Enter tags" />
               <div class="tag-list" id="tag-pills">
-                {tags |> Array.map((tag) => EditorTag(tag))}
+                {tags |> map((tag) => EditorTag(tag))}
               </div>
-              <input type="hidden" name="tagList" value={tags |> Array.join(",")} />
+              <input type="hidden" name="tagList" value={tags |> join(",")} />
             </fieldset>
             <button class="btn btn-lg pull-xs-right btn-primary" type="submit">Publish Article</button>
           </form>
@@ -370,21 +369,24 @@ export editorPage = (user: UserRow, article: Option<ArticleRecord>, errors: Arra
   </div>)
 
 ProfileAction = (user: Option<UserRow>, profile: ProfileRecord, returnTo: String) =>
-  isOwner = match user
-    | Some(account) when account.username #= profile.username => true
-    | _ => false
+  isOwner =
+    match user
+      | Some(account) when account.username #= profile.username => true
+      | _ => false
   => match isOwner
     | true =>
         <a class="btn btn-sm btn-outline-secondary action-btn" href="/settings">Edit Profile Settings</a>
     | false => FollowButton(profile.username, profile.following, returnTo)
 
 export profilePage = (user: Option<UserRow>, profile: ProfileRecord, result: ArticleListResult, favoritesTab: Boolean, page: Number) =>
-  basePath = match favoritesTab
-    | true => "/profile/{profile.username}/favorites"
-    | false => "/profile/{profile.username}"
-  returnTo = match favoritesTab
-    | true => "/profile/{profile.username}/favorites"
-    | false => "/profile/{profile.username}"
+  basePath =
+    match favoritesTab
+      | true => "/profile/{profile.username}/favorites"
+      | false => "/profile/{profile.username}"
+  returnTo =
+    match favoritesTab
+      | true => "/profile/{profile.username}/favorites"
+      | false => "/profile/{profile.username}"
   => renderPage(profile.username, user, <div class="profile-page">
     <div class="user-info">
       <div class="container">
@@ -419,9 +421,10 @@ export profilePage = (user: Option<UserRow>, profile: ProfileRecord, result: Art
   </div>)
 
 CommentModOptions = (comment: CommentRecord, slug: String, viewer: Option<UserRow>) =>
-  isAuthor = match viewer
-    | Some(account) when account.username #= comment.author.username => true
-    | _ => false
+  isAuthor =
+    match viewer
+      | Some(account) when account.username #= comment.author.username => true
+      | _ => false
   => match isAuthor
     | true =>
         <span class="mod-options">
@@ -463,9 +466,10 @@ CommentForm = (slug: String, viewer: Option<UserRow>) =>
         <p><a href="/login">Sign in</a> or <a href="/register">sign up</a> to add comments on this article.</p>
 
 ArticleAuthorActions = (user: Option<UserRow>, article: ArticleRecord) =>
-  isAuthor = match user
-    | Some(account) when account.username #= article.author.username => true
-    | _ => false
+  isAuthor =
+    match user
+      | Some(account) when account.username #= article.author.username => true
+      | _ => false
   returnTo = "/article/{article.slug}"
   => match isAuthor
     | true =>
@@ -479,7 +483,7 @@ ArticleAuthorActions = (user: Option<UserRow>, article: ArticleRecord) =>
 
 export articlePage = (user: Option<UserRow>, article: ArticleRecord, comments: Array<CommentRecord>, errors: Array<String>) =>
   returnTo = "/article/{article.slug}"
-  paragraphs = article.body |> String.split("\n")
+  paragraphs = article.body |> split("\n")
   => renderPage(article.title, user, <div class="article-page">
     <div class="banner">
       <div class="container">
@@ -503,9 +507,9 @@ export articlePage = (user: Option<UserRow>, article: ArticleRecord, comments: A
       {errorMessages(errors)}
       <div class="row article-content">
         <div class="col-md-12">
-          {paragraphs |> Array.map((paragraph) => <p safe>{paragraph}</p>)}
+          {paragraphs |> map((paragraph) => <p safe>{paragraph}</p>)}
           <ul class="tag-list">
-            {article.tagList |> Array.map((tag) => <li class="tag-default tag-pill tag-outline" safe>{tag}</li>)}
+            {article.tagList |> map((tag) => <li class="tag-default tag-pill tag-outline" safe>{tag}</li>)}
           </ul>
         </div>
       </div>
@@ -513,7 +517,7 @@ export articlePage = (user: Option<UserRow>, article: ArticleRecord, comments: A
       <div class="row">
         <div class="col-xs-12 col-md-8 offset-md-2">
           {CommentForm(article.slug, user)}
-          {comments |> Array.map((comment) => CommentCard(comment, article.slug, user))}
+          {comments |> map((comment) => CommentCard(comment, article.slug, user))}
         </div>
       </div>
     </div>
