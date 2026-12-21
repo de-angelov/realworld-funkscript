@@ -13,12 +13,21 @@ export encodePart = (value: String): String => ts { encodeURIComponent(value) }
 
 export request = (method: String, path: String, token: String, bodyJson: String): Effect<ApiResult> =>
   effect {
-    headers = match token
-      | "" => ({ "Content-Type": "application/json" })
-      | token => ({ "Content-Type": "application/json", "Authorization": "Token {token}" })
-    options = match bodyJson
-      | "" => ({ method, headers })
-      | body => ({ method, headers, body })
+    headers =
+      match token
+        | "" => { "Content-Type": "application/json" }
+        | token => {
+          "Content-Type": "application/json"
+          "Authorization": "Token {token}"
+        }
+    options =
+      match bodyJson
+        | "" => { method: method, headers: headers }
+        | body => {
+          method: method
+          headers: headers
+          body: body
+        }
     response <- js fetch(path, options)
     body <- js response.text()
     => {
@@ -28,16 +37,25 @@ export request = (method: String, path: String, token: String, bodyJson: String)
     }
   }
   |> catch
-    | JsInteropError => Effect.succeed({ ok: false, status: 0, body: "" })
+    | JsInteropError => Effect.succeed({
+      ok: false
+      status: 0
+      body: ""
+    })
 
 export readStoredToken = (): String =>
   ts { window.localStorage.getItem("jwtToken") ?? "" }
 
 export storeToken = (token: String): Void =>
-  ts { token === "" ? window.localStorage.removeItem("jwtToken") : window.localStorage.setItem("jwtToken", token) }
+  ts { window.localStorage.setItem("jwtToken", token) }
+
+export clearStoredToken = (): Void =>
+  ts { window.localStorage.removeItem("jwtToken") }
 
 export storeTokenIfPresent = (token: String): Void =>
-  ts { token !== "" ? window.localStorage.setItem("jwtToken", token) : void 0 }
+  match token
+    | "" => Void
+    | present => storeToken(present)
 
 export elementById = (id: String) =>
   ts { document.getElementById(id)! }

@@ -1,5 +1,5 @@
 // RealWorld JSON API routes under /api.
-import { Effect, Layer, Option, Schema } from "effect"
+import { Effect, Layer, Option, Record, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Auth } from "./auth.fun"
 import { Articles } from "./articles.fun"
@@ -10,28 +10,83 @@ import { LoginUserBody, NewArticleBody, NewCommentBody, RegisterUserBody, Update
 import { AppError, Conflict, CryptoError, DatabaseError, Forbidden, InvalidCredentials, NotFound, Unauthorized, ValidationError } from "./errors.fun"
 
 // JSON serialization boundary: RealWorld represents absent bio/image as null.
-userJson = (user: UserRow, token: String) =>
-  ts { ({ user: { email: user.email, token, username: user.username, bio: user.bio === "" ? null : user.bio, image: user.image === "" ? null : user.image } }) }
+nullIfEmpty = (value: String): Unknown =>
+  ts { value === "" ? null : value }
 
-profileJson = (p: ProfileRecord) =>
-  ts { ({ profile: { username: p.username, bio: p.bio === "" ? null : p.bio, image: p.image === "" ? null : p.image, following: p.following } }) }
+authorJson = (author: ProfileRecord) => ({
+  username: author.username
+  bio: nullIfEmpty(author.bio)
+  image: nullIfEmpty(author.image)
+  following: author.following
+})
 
-articleJson = (a: ArticleRecord) =>
-  ts { ({ article: { slug: a.slug, title: a.title, description: a.description, body: a.body, tagList: a.tagList, createdAt: a.createdAt, updatedAt: a.updatedAt, favorited: a.favorited, favoritesCount: a.favoritesCount, author: { username: a.author.username, bio: a.author.bio === "" ? null : a.author.bio, image: a.author.image === "" ? null : a.author.image, following: a.author.following } } }) }
+userJson = (user: UserRow, token: String) => ({
+  user: {
+    email: user.email
+    token
+    username: user.username
+    bio: nullIfEmpty(user.bio)
+    image: nullIfEmpty(user.image)
+  }
+})
 
-articleListJson = (articles: Array<ArticleSummary>, count: Number) =>
-  ts { ({ articles: articles.map((a) => ({ slug: a.slug, title: a.title, description: a.description, tagList: a.tagList, createdAt: a.createdAt, updatedAt: a.updatedAt, favorited: a.favorited, favoritesCount: a.favoritesCount, author: { username: a.author.username, bio: a.author.bio === "" ? null : a.author.bio, image: a.author.image === "" ? null : a.author.image, following: a.author.following } })), articlesCount: count }) }
+profileJson = (p: ProfileRecord) => ({
+  profile: authorJson(p)
+})
 
-commentResponseJson = (c: CommentRecord) =>
-  ts { ({ comment: { id: c.id, createdAt: c.createdAt, updatedAt: c.updatedAt, body: c.body, author: { username: c.author.username, bio: c.author.bio === "" ? null : c.author.bio, image: c.author.image === "" ? null : c.author.image, following: c.author.following } } }) }
+articleJson = (a: ArticleRecord) => ({
+  article: {
+    slug: a.slug
+    title: a.title
+    description: a.description
+    body: a.body
+    tagList: a.tagList
+    createdAt: a.createdAt
+    updatedAt: a.updatedAt
+    favorited: a.favorited
+    favoritesCount: a.favoritesCount
+    author: authorJson(a.author)
+  }
+})
 
-commentsResponseJson = (comments: Array<CommentRecord>) =>
-  ts { ({ comments: comments.map((c) => ({ id: c.id, createdAt: c.createdAt, updatedAt: c.updatedAt, body: c.body, author: { username: c.author.username, bio: c.author.bio === "" ? null : c.author.bio, image: c.author.image === "" ? null : c.author.image, following: c.author.following } })) }) }
+articleSummaryJson = (a: ArticleSummary) => ({
+  slug: a.slug
+  title: a.title
+  description: a.description
+  tagList: a.tagList
+  createdAt: a.createdAt
+  updatedAt: a.updatedAt
+  favorited: a.favorited
+  favoritesCount: a.favoritesCount
+  author: authorJson(a.author)
+})
+
+articleListJson = (articles: Array<ArticleSummary>, count: Number) => ({
+  articles: articles |> map((a) => articleSummaryJson(a))
+  articlesCount: count
+})
+
+commentJson = (c: CommentRecord) => ({
+  id: c.id
+  createdAt: c.createdAt
+  updatedAt: c.updatedAt
+  body: c.body
+  author: authorJson(c.author)
+})
+
+commentResponseJson = (c: CommentRecord) => ({
+  comment: commentJson(c)
+})
+
+commentsResponseJson = (comments: Array<CommentRecord>) => ({
+  comments: comments |> map((c) => commentJson(c))
+})
 
 tagsResponseJson = (tags: Array<String>) => ({ tags })
 
-errorsJson = (field: String, message: String) =>
-  ts { ({ errors: { [field]: [message] } }) }
+errorsJson = (field: String, message: String) => ({
+  errors: Record.singleton(field, [message])
+})
 
 schema SlugParams = {
   slug: String

@@ -14,7 +14,7 @@ import {
   UpdateSettings,
   loadCommandFor
 } from "./commands.fun"
-import { readStoredToken, storeToken, storeTokenIfPresent } from "./api.fun"
+import { clearStoredToken, readStoredToken, storeToken, storeTokenIfPresent } from "./api.fun"
 import {
   AppMessage,
   AddedEditorTag,
@@ -275,7 +275,7 @@ handleCurrentUserLoaded = (step: AppUpdate, user: User) =>
     | Some(command) => step.set(next).run(command)
 
 handleCurrentUserFailed = (step: AppUpdate) =>
-  storeToken("")
+  clearStoredToken()
   model = step.model
   base = {
     ...model
@@ -429,7 +429,7 @@ handleRemovedEditorTag = (step: AppUpdate, tag: String) =>
 
 handleLoggedOut = (step: AppUpdate) =>
   model = step.model
-  storeToken("")
+  clearStoredToken()
   next = {
     ...model
     token: ""

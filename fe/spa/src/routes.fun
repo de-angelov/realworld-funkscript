@@ -27,10 +27,7 @@ export AppRoute = Route.union({
   NotFound: Route.make("/*")
 })
 
-ts {
-  export type AppRoute = (typeof AppRoute)["Type"];
-}
-
+export schema AppRoute = typeof AppRoute["Type"]
 
 export routeKeyOf = (route: AppRoute): String => AppRoute.print(route)
 
