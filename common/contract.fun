@@ -1,56 +1,53 @@
 // Shared RealWorld Conduit HTTP contract: request and response wire schemas.
 // Used by the backend API, the SSR frontend, and the Effect UI SPA.
 
-ts {
-  export interface RegisterUserRaw {
-    username?: string | null | undefined;
-    email?: string | null | undefined;
-    password?: string | null | undefined;
-  }
-  export interface LoginUserRaw {
-    email?: string | null | undefined;
-    password?: string | null | undefined;
-  }
-  export interface UpdateUserRaw {
-    username?: string | null | undefined;
-    email?: string | null | undefined;
-    password?: string | null | undefined;
-    bio?: string | null | undefined;
-    image?: string | null | undefined;
-  }
-  export interface NewArticleRaw {
-    title?: string | null | undefined;
-    description?: string | null | undefined;
-    body?: string | null | undefined;
-    tagList?: ReadonlyArray<string> | null | undefined;
-  }
-  export interface UpdateArticleRaw {
-    title?: string | null | undefined;
-    description?: string | null | undefined;
-    body?: string | null | undefined;
-    tagList?: ReadonlyArray<string> | null | undefined;
-  }
-  export interface NewCommentRaw {
-    body?: string | null | undefined;
-  }
+export schema RegisterUserFields = {
+  username?: JSNullish<String>
+  email?: JSNullish<String>
+  password?: JSNullish<String>
 }
 
-export schema RegisterUserFields = from ts<RegisterUserRaw>
 export schema RegisterUserBody = { user: RegisterUserFields }
 
-export schema LoginUserFields = from ts<LoginUserRaw>
+export schema LoginUserFields = {
+  email?: JSNullish<String>
+  password?: JSNullish<String>
+}
+
 export schema LoginUserBody = { user: LoginUserFields }
 
-export schema UpdateUserFields = from ts<UpdateUserRaw>
+export schema UpdateUserFields = {
+  username?: JSNullish<String>
+  email?: JSNullish<String>
+  password?: JSNullish<String>
+  bio?: JSNullish<String>
+  image?: JSNullish<String>
+}
+
 export schema UpdateUserBody = { user: UpdateUserFields }
 
-export schema NewArticleFields = from ts<NewArticleRaw>
+export schema NewArticleFields = {
+  title?: JSNullish<String>
+  description?: JSNullish<String>
+  body?: JSNullish<String>
+  tagList?: JSNullish<Array<String>>
+}
+
 export schema NewArticleBody = { article: NewArticleFields }
 
-export schema UpdateArticleFields = from ts<UpdateArticleRaw>
+export schema UpdateArticleFields = {
+  title?: JSNullish<String>
+  description?: JSNullish<String>
+  body?: JSNullish<String>
+  tagList?: JSNullish<Array<String>>
+}
+
 export schema UpdateArticleBody = { article: UpdateArticleFields }
 
-export schema NewCommentFields = from ts<NewCommentRaw>
+export schema NewCommentFields = {
+  body?: JSNullish<String>
+}
+
 export schema NewCommentBody = { comment: NewCommentFields }
 
 export schema RawProfile = {
