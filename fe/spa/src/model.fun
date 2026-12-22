@@ -1,4 +1,6 @@
 // SPA model schema and initial state.
+import { Component } from "effect/ui"
+import { AppMessage } from "./messages.fun"
 import { AppRoute } from "./routes.fun"
 import { Article, Comment, Profile, User, emptyArticle, emptyProfile, emptyUser } from "./types.fun"
 
@@ -71,3 +73,5 @@ export initialModel = (route: AppRoute, token: String): AppModel => ({
   editorTags: []
   commentBody: ""
 })
+
+export schema AppUpdate = Component.Update<AppModel, AppMessage, Never, AppProps>

@@ -1,37 +1,54 @@
-// Tagged messages for the Conduit SPA state machine.
 import { AppRoute } from "./routes.fun"
 import { Article, Comment, PageData, Profile, User } from "./types.fun"
+
+export schema AccountField = "loginEmail" | "loginPassword" | "registerUsername" | "registerEmail" | "registerPassword" | "settingsUsername" | "settingsEmail" | "settingsBio" | "settingsImage" | "settingsPassword"
+
+export schema AccountMessage =
+  | AccountFieldChanged(field: AccountField, value: String)
+  | CurrentUserLoaded(user: User)
+  | CurrentUserFailed
+  | SubmittedLogin
+  | SubmittedRegister
+  | SubmittedSettings
+  | AuthSucceeded(user: User, token: String)
+  | AuthFailed(message: String)
+  | SettingsSucceeded(user: User)
+  | SettingsFailed(message: String)
+  | LoggedOut
+
+export schema EditorField = "editorTitle" | "editorDescription" | "editorBody" | "editorTagInput"
+
+export schema EditorMessage =
+  | EditorFieldChanged(field: EditorField, value: String)
+  | AddedEditorTag
+  | RemovedEditorTag(tag: String)
+  | SubmittedArticle
+  | ArticleSaved(article: Article)
+  | ArticleFailed(message: String)
+
+export schema ArticleMessage =
+  | CommentBodyChanged(body: String)
+  | SubmittedComment
+  | ClickedDeleteArticle(slug: String)
+  | ClickedDeleteComment(id: Number)
+  | ArticleDeleted
+  | CommentAdded(comment: Comment)
+  | CommentDeleted(id: Number)
+  | ArticleActionFailed(message: String)
+
+export schema SocialMessage =
+  | ClickedFavorite(slug: String)
+  | ClickedFollow(username: String)
+  | FavoriteUpdated(article: Article)
+  | FollowUpdated(profile: Profile)
+  | SocialActionFailed(message: String)
 
 export schema AppMessage =
   | ChangedRoute(route: AppRoute)
   | PageLoaded(page: PageData)
   | PageFailed(routeKey: String, message: String)
-  | CurrentUserLoaded(user: User)
-  | CurrentUserFailed
-  | FieldChanged(field: String, value: String)
-  | SubmittedLogin
-  | SubmittedRegister
-  | SubmittedSettings
-  | SubmittedArticle
-  | SubmittedComment
-  | ClickedFavorite(slug: String)
-  | ClickedFollow(username: String)
-  | ClickedDeleteArticle(slug: String)
-  | ClickedDeleteComment(id: Number)
-  | AddedEditorTag
-  | RemovedEditorTag(tag: String)
-  | AuthSucceeded(user: User, token: String)
-  | AuthFailed(message: String)
-  | SettingsSucceeded(user: User)
-  | SettingsFailed(message: String)
-  | ArticleSaved(article: Article)
-  | ArticleFailed(message: String)
-  | ArticleDeleted
-  | FavoriteUpdated(article: Article)
-  | FollowUpdated(profile: Profile)
-  | CommentAdded(comment: Comment)
-  | CommentFailed(message: String)
-  | CommentDeleted(id: Number)
-  | ActionFailed(message: String)
+  | AccountEvent(message: AccountMessage)
+  | EditorEvent(message: EditorMessage)
+  | ArticleEvent(message: ArticleMessage)
+  | SocialEvent(message: SocialMessage)
   | Ignored
-  | LoggedOut

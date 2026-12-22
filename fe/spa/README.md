@@ -26,11 +26,13 @@ fe/spa/
   vite.config.ts  Vite + funkscript/vite plugin
   src/
     main.fun      Mounts the root component with BrowserHost + BrowserRouter
-    app.fun       App root component: update, init, subscriptions, component
-    views.fun     HTML view helpers for every Conduit page
+    app.fun       Root component: route changes and feature message dispatch
+    features/     Account, editor, article and social updates with private commands
+    views.fun     Navigation and route-to-page selection
+    views/        Page views and shared HTML components
     model.fun     AppModel / AppProps schemas and initial state
-    messages.fun  Tagged message union (FunkScript schema variants)
-    commands.fun  Effect UI Commands wrapping the JSON API
+    messages.fun  Tagged messages grouped by feature
+    page-load.fun Loads page data from the typed route and reports it to the root
     api.fun       fetch wrapper and localStorage token helpers
     routes.fun    Typed Route.union, href helpers, and navigation commands
     types.fun     API response decoders and normalized domain records
@@ -40,6 +42,10 @@ fe/spa/
 ../common/
   contract.fun    Shared HTTP request/response schemas also used by backend/SSR
 ```
+
+Trace a page interaction from its view to the corresponding feature update.
+The feature starts its own commands and handles their results. The root handles
+route changes, page loads, and shared state used across views.
 
 ## Run
 

@@ -1,0 +1,150 @@
+import { AppModel } from "../model.fun"
+import { favoritesHref, homeHref, isFollowingFeed, pageOfRoute, profileHref, tagHref } from "../routes.fun"
+import { Profile } from "../types.fun"
+import { AppH, ArticleFeed, ErrorBanner, FollowButton, Pagination, avatarSrc } from "./shared.fun"
+
+feedName = (following: Boolean): String =>
+  match following
+    | true => "following"
+    | false => "global"
+
+emptyKindFor = (feed: String): String =>
+  match feed #= "following"
+    | true => "following"
+    | false => "default"
+
+YourFeedTab = (h: AppH, authenticated: Boolean, activeFeed: String) =>
+  match authenticated
+    | false => ""
+    | true =>
+        h.li.class("nav-item").children(
+          h.a
+            .class(match activeFeed | "following" => "nav-link active" | _ => "nav-link")
+            .attr("href", homeHref("following", 1))
+            .children("Your Feed")
+        )
+
+GlobalFeedTab = (h: AppH, activeFeed: String) =>
+  h.li.class("nav-item").children(
+    h.a
+      .class(match activeFeed | "global" => "nav-link active" | _ => "nav-link")
+      .attr("href", homeHref("global", 1))
+      .children("Global Feed")
+  )
+
+TagTab = (h: AppH, activeTag: String) =>
+  match activeTag
+    | "" => ""
+    | tag =>
+        h.li.class("nav-item").children(
+          h.a.class("nav-link active").attr("href", tagHref(tag, 1)).children("#{tag}")
+        )
+
+export HomeView = (h: AppH, model: AppModel, activeTag: String) =>
+  route = model.route
+  feedFollowing = isFollowingFeed(route)
+  page = pageOfRoute(route)
+  activeFeed = match activeTag #! ""
+    | true => "tag"
+    | false => feedName(feedFollowing)
+  feed = feedName(feedFollowing)
+  baseHref = (targetPage: Number): String =>
+    match activeTag #! ""
+      | true => tagHref(activeTag, targetPage)
+      | false => homeHref(feed, targetPage)
+  => h.div.children(
+    h.div.class("banner").children(
+      h.div.class("container").children(
+        h.h1.class("logo-font").children("conduit"),
+        h.p("A place to share your knowledge.")
+      )
+    ),
+    h.div.class("container page").children(
+      h.div.class("row").children(
+        h.div.class("col-md-9").children(
+          h.div.class("feed-toggle").children(
+            h.ul.class("nav nav-pills outline-active").children(
+              YourFeedTab(h, model.authenticated, activeFeed),
+              GlobalFeedTab(h, activeFeed),
+              TagTab(h, activeTag)
+            )
+          ),
+          ArticleFeed(h, model, emptyKindFor(activeFeed)),
+          Pagination(h, page, model.articlesCount, baseHref)
+        ),
+        h.div.class("col-md-3").children(
+          h.div.class("sidebar").children(
+            h.p("Popular Tags"),
+            h.div.class("tag-list").children(
+              model.tags |> map((tag) =>
+                h.a.class("tag-pill tag-default").attr("href", tagHref(tag, 1)).children(tag)
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+
+ProfileAction = (h: AppH, model: AppModel, profile: Profile) =>
+  isOwner = match model.authenticated
+    | true => model.user.username #= profile.username
+    | false => false
+  => match isOwner
+    | true =>
+        h.a
+          .class("btn btn-sm btn-outline-secondary action-btn")
+          .attr("href", "/settings")
+          .children("Edit Profile Settings")
+    | false => FollowButton(h, profile.username, profile.following)
+
+bioBlock = (h: AppH, bio: String) =>
+  match (bio |> trim) #= ""
+    | true => ""
+    | false => h.p(bio)
+
+export ProfileView = (h: AppH, model: AppModel, profile: Profile, favoritesTab: Boolean) =>
+  page = pageOfRoute(model.route)
+  baseHref = (targetPage: Number): String =>
+    match favoritesTab
+      | true => favoritesHref(profile.username, targetPage)
+      | false => profileHref(profile.username, targetPage)
+  => h.div.class("profile-page").children(
+    h.div.class("user-info").children(
+      h.div.class("container").children(
+        h.div.class("row").children(
+          h.div.class("col-xs-12 col-md-10 offset-md-1").children(
+            h.img.class("user-img").attr("src", avatarSrc(profile.image)),
+            h.h4(profile.username),
+            bioBlock(h, profile.bio),
+            ProfileAction(h, model, profile)
+          )
+        )
+      )
+    ),
+    h.div.class("container").children(
+      h.div.class("row").children(
+        h.div.class("col-xs-12 col-md-10 offset-md-1").children(
+          h.div.class("articles-toggle").children(
+            h.ul.class("nav nav-pills outline-active").children(
+              h.li.class("nav-item").children(
+                h.a
+                  .class(match favoritesTab | true => "nav-link" | false => "nav-link active")
+                  .attr("href", profileHref(profile.username, 1))
+                  .children("My Articles")
+              ),
+              h.li.class("nav-item").children(
+                h.a
+                  .class(match favoritesTab | true => "nav-link active" | false => "nav-link")
+                  .attr("href", favoritesHref(profile.username, 1))
+                  .children("Favorited Articles")
+              )
+            )
+          ),
+          ErrorBanner(h, model),
+          ArticleFeed(h, model, "default"),
+          Pagination(h, page, model.articlesCount, baseHref)
+        )
+      )
+    )
+  )

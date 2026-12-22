@@ -4,10 +4,13 @@ import { Schema } from "effect"
 
 export AppRoute = Route.union({
   Home: Route.make("/", {
-    search: { feed: Schema.optional(Schema.String), page: Schema.optional(Schema.Number) }
+    search: {
+      feed: Schema.optional(Schema.String)
+      page: Schema.optional(Schema.Number)
+    }
   })
   Tag: Route.make("/tag/:tag", {
-    params: { tag: Schema.String },
+    params: { tag: Schema.String }
     search: { page: Schema.optional(Schema.Number) }
   })
   Login: Route.make("/login")
@@ -16,11 +19,11 @@ export AppRoute = Route.union({
   EditArticle: Route.make("/editor/:slug", { params: { slug: Schema.String } })
   Article: Route.make("/article/:slug", { params: { slug: Schema.String } })
   Favorites: Route.make("/profile/:username/favorites", {
-    params: { username: Schema.String },
+    params: { username: Schema.String }
     search: { page: Schema.optional(Schema.Number) }
   })
   Profile: Route.make("/profile/:username", {
-    params: { username: Schema.String },
+    params: { username: Schema.String }
     search: { page: Schema.optional(Schema.Number) }
   })
   Settings: Route.make("/settings")
@@ -31,6 +34,27 @@ export schema AppRoute = typeof AppRoute["Type"]
 
 export routeKeyOf = (route: AppRoute): String => AppRoute.print(route)
 
+numberOr = (value: JSNullish<Number>, fallback: Number): Number =>
+  match value
+    | Success(n) => n
+    | Failure(_) => fallback
+
+export pageOfRoute = (route: AppRoute): Number =>
+  match route
+    | { _tag: "Home" } => numberOr(route.search.page, 1)
+    | { _tag: "Tag" } => numberOr(route.search.page, 1)
+    | { _tag: "Profile" } => numberOr(route.search.page, 1)
+    | { _tag: "Favorites" } => numberOr(route.search.page, 1)
+    | _ => 1
+
+export isFollowingFeed = (route: AppRoute): Boolean =>
+  match route
+    | { _tag: "Home" } =>
+        match route.search.feed
+          | "following" => true
+          | _ => false
+    | _ => false
+
 export homeHref = (feed: String, page: Number): String =>
   match feed
     | "following" =>
@@ -38,8 +62,8 @@ export homeHref = (feed: String, page: Number): String =>
           | true => AppRoute.Home.href({ search: { feed: "following", page } })
           | false => AppRoute.Home.href({ search: { feed: "following" } })
     | _ => match page > 1
-        | true => AppRoute.Home.href({ search: { page } })
-        | false => AppRoute.Home.href()
+      | true => AppRoute.Home.href({ search: { page } })
+      | false => AppRoute.Home.href()
 
 export tagHref = (tag: String, page: Number): String =>
   match page > 1
@@ -65,3 +89,11 @@ export loginCommand = () => navigate(AppRoute.Login())
 export articleCommand = (slug: String) => navigate(AppRoute.Article({ params: { slug } }))
 
 export profileCommand = (username: String) => navigate(AppRoute.Profile({ params: { username } }))
+
+export requiresAuth = (route: AppRoute): Boolean =>
+  match route
+    | { _tag: "Settings" } => true
+    | { _tag: "Editor" } => true
+    | { _tag: "EditArticle" } => true
+    | { _tag: "Home" } => isFollowingFeed(route)
+    | _ => false
