@@ -44,18 +44,18 @@ export request = (method: String, path: String, token: String, bodyJson: String)
     })
 
 export readStoredToken = (): String =>
-  ts { window.localStorage.getItem("jwtToken") ?? "" }
+  window.localStorage.getItem("jwtToken") |> fromNullishOrElse("")
 
 export storeToken = (token: String): Void =>
-  ts { window.localStorage.setItem("jwtToken", token) }
+  window.localStorage.setItem("jwtToken", token)
 
 export clearStoredToken = (): Void =>
-  ts { window.localStorage.removeItem("jwtToken") }
+  window.localStorage.removeItem("jwtToken")
 
 export storeTokenIfPresent = (token: String): Void =>
   match token
     | "" => Void
     | present => storeToken(present)
 
-export elementById = (id: String) =>
-  ts { document.getElementById(id)! }
+export elementById = (id: String): Option<HTMLElement> =>
+  document.getElementById(id) |> fromNullishOr
