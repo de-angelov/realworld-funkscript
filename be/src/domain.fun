@@ -1,8 +1,20 @@
 // Domain records and boundary schemas for the Conduit API.
-import { ValidationError } from "./errors.fun"
+import { Schema } from "effect"
+import { NotFound, ValidationError } from "./errors.fun"
+
+export schema PositiveId = Int |> Schema.check(Schema.isGreaterThan(0))
+export schema UserId = PositiveId |> Schema.brand("UserId")
+export schema ArticleId = PositiveId |> Schema.brand("ArticleId")
+export schema CommentId = PositiveId |> Schema.brand("CommentId")
+export schema RequiredText = String |> Schema.check(Schema.isMinLength(1))
+
+export commentIdOf = (raw: String) =>
+  Schema.decodeUnknownEffect(Schema.NumberFromString)(raw)
+  |> flatMap(Schema.decodeUnknownEffect(CommentId))
+  |> mapError(() => NotFound({ resource: "comment" }))
 
 export schema UserRow = {
-  id: Number
+  id: UserId
   username: String
   email: String
   passwordHash: String
@@ -20,14 +32,14 @@ export schema ArticleFilter = {
 }
 
 export schema ArticleRow = {
-  id: Number
+  id: ArticleId
   slug: String
   title: String
   description: String
   body: String
   createdAt: String
   updatedAt: String
-  authorId: Number
+  authorId: UserId
   authorUsername: String
   authorBio: String
   authorImage: String
@@ -37,13 +49,13 @@ export schema ArticleRow = {
 }
 
 export schema ArticleSummaryRow = {
-  id: Number
+  id: ArticleId
   slug: String
   title: String
   description: String
   createdAt: String
   updatedAt: String
-  authorId: Number
+  authorId: UserId
   authorUsername: String
   authorBio: String
   authorImage: String
@@ -60,7 +72,7 @@ export schema ProfileRecord = {
 }
 
 export schema ProfileRow = {
-  id: Number
+  id: UserId
   username: String
   bio: String
   image: String
@@ -68,7 +80,7 @@ export schema ProfileRow = {
 }
 
 export schema ArticleRecord = {
-  id: Number
+  id: ArticleId
   slug: String
   title: String
   description: String
@@ -94,7 +106,7 @@ export schema ArticleSummary = {
 }
 
 export schema CommentAndViewer = {
-  id: Number
+  id: CommentId
   viewerId: Number
 }
 
@@ -117,11 +129,11 @@ export schema ArticleListResult = {
 }
 
 export schema CommentRow = {
-  id: Number
+  id: CommentId
   body: String
   createdAt: String
   updatedAt: String
-  authorId: Number
+  authorId: UserId
   authorUsername: String
   authorBio: String
   authorImage: String
@@ -129,7 +141,7 @@ export schema CommentRow = {
 }
 
 export schema CommentRecord = {
-  id: Number
+  id: CommentId
   body: String
   createdAt: String
   updatedAt: String
@@ -144,19 +156,19 @@ export schema CountRow = {
   count: Number
 }
 
-export schema InsertedId = {
-  id: Number
-}
+export schema UserKey = { id: UserId }
+export schema ArticleKey = { id: ArticleId }
+export schema CommentKey = { id: CommentId }
 
 export schema ArticleOwnership = {
-  id: Number
-  authorId: Number
+  id: ArticleId
+  authorId: UserId
 }
 
 export schema CommentOwnership = {
-  id: Number
-  articleId: Number
-  authorId: Number
+  id: CommentId
+  articleId: ArticleId
+  authorId: UserId
 }
 
 // Internal records use "" for absent bio/image; the JSON boundary turns "" into null.
@@ -176,33 +188,26 @@ export slugify = (title: String) =>
 
 // Validation helpers shared by the auth and content services.
 export validateNonBlank = (text: String, field: String): Effect<String, ValidationError> =>
-  effect {
-    trimmed = text |> trim
-    value <- match trimmed
-      | "" => Effect.fail(ValidationError({ field, message: "can't be blank" }))
-      | present => Effect.succeed(present)
-    => value
-  }
+  Schema.decodeUnknownEffect(RequiredText)(text |> trim)
+  |> mapError(() => ValidationError({ field, message: "can't be blank" }))
 
 export validateEmailText = (text: String, field: String): Effect<String, ValidationError> =>
   effect {
     trimmed <- validateNonBlank(text, field)
-    value <- match trimmed |> isValidEmail
+    => value <- match trimmed |> isValidEmail
       | true => Effect.succeed(trimmed)
       | false => Effect.fail(ValidationError({ field, message: "is invalid" }))
-    => value
   }
 
 export validatePasswordText = (text: String, field: String): Effect<String, ValidationError> =>
   effect {
-    valid <- match
+    => valid <- match
       | text #= "" => Effect.fail(ValidationError({ field, message: "can't be blank" }))
       | (text |> String.length) < 8 =>
           Effect.fail(ValidationError({ field, message: "is too short" }))
       | (text |> String.length) > 128 =>
           Effect.fail(ValidationError({ field, message: "is too long" }))
       | _ => Effect.succeed(text)
-    => valid
   }
 
 // Decode a required field from an optional/nullable JSON property.

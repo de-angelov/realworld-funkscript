@@ -1,7 +1,7 @@
 import { Command } from "effect/ui"
 import { encodePart, request, toJson } from "../api.fun"
 import { ArticleActionFailed, ArticleDeleted, ArticleEvent, ArticleMessage, CommentAdded, CommentDeleted } from "../messages.fun"
-import { AppUpdate } from "../model.fun"
+import { AppUpdate, tokenOf } from "../model.fun"
 import { homeCommand } from "../routes.fun"
 import { Comment, decodeComment, errorMessage } from "../types.fun"
 
@@ -76,22 +76,25 @@ handleCommentDeleted = (step: AppUpdate, id: Number) =>
 
 handleSubmittedComment = (step: AppUpdate) =>
   model = step.model
-  command = AddComment.make({
-    token: model.token
-    slug: model.article.slug
-    body: model.commentBody
-  })
-  => step.evolve({ errors: [] }).run(command)
+  => match model.article
+    | None => model
+    | Some(article) => step.evolve({ errors: [] }).run(AddComment.make({
+      token: tokenOf(model.auth)
+      slug: article.slug
+      body: model.commentBody
+    }))
 
 handleClickedDeleteArticle = (step: AppUpdate, slug: String) =>
-  step.run(DeleteArticle.make({ token: step.model.token, slug }))
+  step.run(DeleteArticle.make({ token: tokenOf(step.model.auth), slug }))
 
 handleClickedDeleteComment = (step: AppUpdate, id: Number) =>
-  step.run(DeleteComment.make({
-    token: step.model.token
-    slug: step.model.article.slug
-    id
-  }))
+  match step.model.article
+    | None => step.model
+    | Some(article) => step.run(DeleteComment.make({
+      token: tokenOf(step.model.auth)
+      slug: article.slug
+      id
+    }))
 
 export updateArticle = (step: AppUpdate, message: ArticleMessage) =>
   match message

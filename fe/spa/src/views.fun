@@ -6,7 +6,7 @@ import { LoginView, RegisterView, SettingsView } from "./views/account.fun"
 import { ArticleView } from "./views/article.fun"
 import { EditorView } from "./views/editor.fun"
 import { HomeView, ProfileView } from "./views/feed.fun"
-import { AppH, ErrorBanner, avatarSrc } from "./views/shared.fun"
+import { AppH, ErrorMessages, avatarSrc } from "./views/shared.fun"
 
 export NotFoundView = (h: AppH, model: AppModel) =>
   h.div.class("container page").children(
@@ -50,9 +50,10 @@ GuestNav = (h: AppH) => [
 ]
 
 NavLinks = (h: AppH, model: AppModel) =>
-  match model.authenticated
-    | true => AuthedNav(h, model.user)
-    | false => GuestNav(h)
+  match model.auth
+    | SignedIn(user) => AuthedNav(h, user)
+    | Guest => GuestNav(h)
+    | CheckingSession => []
 
 export Navbar = (h: AppH, model: AppModel) =>
   h.nav.class("navbar navbar-light").children(
@@ -67,7 +68,7 @@ export Navbar = (h: AppH, model: AppModel) =>
     )
   )
 
-export PageContent = (h: AppH, model: AppModel) =>
+LoadedPage = (h: AppH, model: AppModel) =>
   route = model.route
   match route
     | { _tag: "Home" } => HomeView(h, model, "")
@@ -77,13 +78,19 @@ export PageContent = (h: AppH, model: AppModel) =>
     | { _tag: "Settings" } => SettingsView(h, model)
     | { _tag: "Editor" } => EditorView(h, model, false)
     | { _tag: "EditArticle" } => EditorView(h, model, true)
-    | { _tag: "Article" } => match model.article.slug #= ""
-        | true => h.div.class("container page").children(h.div.class("loading-message").children("Loading article..."))
-        | false => ArticleView(h, model)
-    | { _tag: "Profile" } => match model.profile.username #= ""
-        | true => h.div.class("container page").children(h.div.class("loading-message").children("Loading profile..."))
-        | false => ProfileView(h, model, model.profile, false)
-    | { _tag: "Favorites" } => match model.profile.username #= ""
-        | true => h.div.class("container page").children(h.div.class("loading-message").children("Loading profile..."))
-        | false => ProfileView(h, model, model.profile, true)
+    | { _tag: "Article" } => match model.article
+        | Some(article) => ArticleView(h, model, article)
+        | None => NotFoundView(h, model)
+    | { _tag: "Profile" } => match model.profile
+        | Some(profile) => ProfileView(h, model, profile, false)
+        | None => NotFoundView(h, model)
+    | { _tag: "Favorites" } => match model.profile
+        | Some(profile) => ProfileView(h, model, profile, true)
+        | None => NotFoundView(h, model)
     | { _tag: "NotFound" } => NotFoundView(h, model)
+
+export PageContent = (h: AppH, model: AppModel) =>
+  match model.pageState
+    | Loading => h.div.class("container page loading-message").children("Loading...")
+    | LoadError(message) => h.div.class("container page").children(ErrorMessages(h, [message]))
+    | Ready => LoadedPage(h, model)

@@ -3,7 +3,7 @@ import { Command } from "effect/ui"
 import { encodePart, request } from "./api.fun"
 import { AppMessage, Ignored, PageFailed, PageLoaded } from "./messages.fun"
 import { AppRoute, isFollowingFeed, pageOfRoute, routeKeyOf } from "./routes.fun"
-import { Article, ArticleListData, PageData, Profile, decodeArticle, decodeArticles, decodeComments, decodeProfile, decodeTags, emptyArticle, emptyProfile, errorMessage } from "./types.fun"
+import { Article, ArticleListData, PageData, Profile, decodeArticle, decodeArticles, decodeComments, decodeProfile, decodeTags, errorMessage } from "./types.fun"
 
 schema LoadPageArgs = {
   route: AppRoute
@@ -15,9 +15,9 @@ emptyPage = (routeKey: String): PageData => ({
   articles: []
   articlesCount: 0
   tags: []
-  article: emptyArticle()
+  article: Option.none()
   comments: []
-  profile: emptyProfile()
+  profile: Option.none()
 })
 
 pageFailed = (routeKey: String, status: Number, body: String) =>
@@ -34,8 +34,10 @@ listFromResult = (body: String): ArticleListData =>
 loadFeed = (routeKey: String, token: String, path: String, page: Number): Effect<AppMessage> =>
   effect {
     offset = (page - 1) * 10
-    listRes <- request("GET", "{path}limit=10&offset={offset}", token, "")
-    tagsRes <- request("GET", "/api/tags", token, "")
+    { listRes, tagsRes } <- par (2) {
+      listRes <- request("GET", "{path}limit=10&offset={offset}", token, "")
+      tagsRes <- request("GET", "/api/tags", token, "")
+    }
     => match listRes.ok
       | false => pageFailed(routeKey, listRes.status, listRes.body)
       | true =>
@@ -56,7 +58,7 @@ loadComments = (routeKey: String, token: String, article: Article, path: String)
         | false => []
     => PageLoaded({
       ...emptyPage(routeKey)
-      article
+      article: Option.some(article)
       comments
     })
   }
@@ -64,18 +66,17 @@ loadComments = (routeKey: String, token: String, article: Article, path: String)
 articlePage = (routeKey: String, token: String, article: Article, path: String, includeComments: Boolean): Effect<AppMessage> =>
   match includeComments
     | true => loadComments(routeKey, token, article, path)
-    | false => Effect.sync(() => PageLoaded({ ...emptyPage(routeKey), article }))
+    | false => Effect.sync(() => PageLoaded({ ...emptyPage(routeKey), article: Option.some(article) }))
 
 loadArticle = (routeKey: String, token: String, slug: String, includeComments: Boolean): Effect<AppMessage> =>
   effect {
     path = "/api/articles/{encodePart(slug)}"
     result <- request("GET", path, token, "")
-    message <- match result.ok
+    => message <- match result.ok
       | false => Effect.sync(() => pageFailed(routeKey, result.status, result.body))
       | true => match decodeArticle(result.body)
         | None => Effect.sync(() => pageFailed(routeKey, 500, ""))
         | Some(article) => articlePage(routeKey, token, article, path, includeComments)
-    => message
   }
 
 loadProfileArticles = (routeKey: String, token: String, profile: Profile, path: String): Effect<AppMessage> =>
@@ -86,7 +87,7 @@ loadProfileArticles = (routeKey: String, token: String, profile: Profile, path: 
       | true => PageLoaded({
         ...emptyPage(routeKey)
         ...listFromResult(result.body)
-        profile
+        profile: Option.some(profile)
       })
   }
 
@@ -96,12 +97,11 @@ loadProfile = (routeKey: String, token: String, username: String, page: Number, 
     offset = (page - 1) * 10
     key = match favorites | true => "favorited" | false => "author"
     result <- request("GET", "/api/profiles/{name}", token, "")
-    message <- match result.ok
+    => message <- match result.ok
       | false => Effect.sync(() => pageFailed(routeKey, result.status, result.body))
       | true => match decodeProfile(result.body)
         | None => Effect.sync(() => pageFailed(routeKey, 500, ""))
         | Some(profile) => loadProfileArticles(routeKey, token, profile, "/api/articles?{key}={name}&limit=10&offset={offset}")
-    => message
   }
 
 homeFeedPath = (route: AppRoute): String =>

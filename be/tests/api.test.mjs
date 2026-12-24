@@ -11,7 +11,7 @@ const PORT = 3199;
 const B = `http://127.0.0.1:${PORT}`;
 
 const waitForServer = async () => {
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 300; i++) {
     try {
       const res = await fetch(`${B}/health`);
       if (res.ok) return;

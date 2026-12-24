@@ -1,3 +1,4 @@
+import { Option } from "effect"
 import { Html } from "effect/ui/html"
 import { AppMessage, ClickedFavorite, ClickedFollow, SocialEvent } from "../messages.fun"
 import { AppModel } from "../model.fun"
@@ -6,7 +7,8 @@ import { Article } from "../types.fun"
 
 export schema AppH = Html.H<AppMessage>
 
-export avatarSrc = (image: String): String =>
+export avatarSrc = (source: Option<String>): String =>
+  image = Option.getOrElse(source, () => "/default-avatar.svg")
   absolute = (image |> startsWith("http://")) or (image |> startsWith("https://"))
   local = image |> startsWith("/")
   valid = absolute or local
@@ -14,7 +16,7 @@ export avatarSrc = (image: String): String =>
     | true => image
     | false => "/default-avatar.svg"
 
-ErrorMessages = (h: AppH, errors: Array<String>) =>
+export ErrorMessages = (h: AppH, errors: Array<String>) =>
   match errors.length
     | 0 => ""
     | _ => h.ul.class("error-messages").children(errors |> map((message) => h.li(message)))
@@ -89,14 +91,9 @@ EmptyFeed = (h: AppH, kind: String) =>
         )
     | _ => h.div.class("empty-feed-message").children("No articles are here... yet.")
 
-FeedArticles = (h: AppH, model: AppModel, emptyKind: String) =>
+export ArticleFeed = (h: AppH, model: AppModel, emptyKind: String) =>
   match model.articles.length
     | 0 => EmptyFeed(h, emptyKind)
     | _ => h.div.children(model.articles |> map((article) => ArticlePreview(h, article)))
-
-export ArticleFeed = (h: AppH, model: AppModel, emptyKind: String) =>
-  match model.loading
-    | true => h.div.class("loading-message").children("Loading articles...")
-    | false => FeedArticles(h, model, emptyKind)
 
 export ErrorBanner = (h: AppH, model: AppModel) => ErrorMessages(h, model.errors)

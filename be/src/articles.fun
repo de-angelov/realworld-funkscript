@@ -1,7 +1,7 @@
 // Article publishing, listing, tags, favorites, and ownership rules.
 import { Clock, Effect, Option } from "effect"
 import { Database, DatabaseLive } from "./database.fun"
-import { ArticleListResult, ArticleQuery, ArticleRecord, ArticleRow, ArticleSummary, ArticleSummaryRow, ProfileRecord, UserRow, requireNonBlank, slugify, validateNonBlank } from "./domain.fun"
+import { UserId, ArticleListResult, ArticleQuery, ArticleRecord, ArticleRow, ArticleSummary, ArticleSummaryRow, ProfileRecord, UserRow, requireNonBlank, slugify, validateNonBlank } from "./domain.fun"
 import { NewArticleFields, UpdateArticleFields } from "../../common/contract.fun"
 import { AppError, DatabaseError, Forbidden, NotFound, ValidationError } from "./errors.fun"
 
@@ -19,13 +19,13 @@ normalizeTags = (tags: Array<String>) =>
 
 export service Articles = {
   list: (viewerId: Number, query: ArticleQuery) => Effect<ArticleListResult, AppError>
-  feed: (viewerId: Number, limit: Number, offset: Number) => Effect<ArticleListResult, AppError>
+  feed: (viewerId: UserId, limit: Number, offset: Number) => Effect<ArticleListResult, AppError>
   get: (slug: String, viewerId: Number) => Effect<ArticleRecord, AppError>
   create: (author: UserRow, fields: NewArticleFields) => Effect<ArticleRecord, AppError>
   update: (user: UserRow, slug: String, fields: UpdateArticleFields) => Effect<ArticleRecord, AppError>
   remove: (user: UserRow, slug: String) => Effect<Void, AppError>
-  favorite: (userId: Number, slug: String) => Effect<ArticleRecord, AppError>
-  unfavorite: (userId: Number, slug: String) => Effect<ArticleRecord, AppError>
+  favorite: (userId: UserId, slug: String) => Effect<ArticleRecord, AppError>
+  unfavorite: (userId: UserId, slug: String) => Effect<ArticleRecord, AppError>
   tags: () => Effect<Array<String>, AppError>
 }
 
@@ -76,18 +76,16 @@ export ArticlesLive =
           row <- match found
             | None => Effect.fail(NotFound({ resource: "article" }))
             | Some(value) => Effect.succeed(value)
-          record <- toRecord(row)
-          => record
+          => record <- toRecord(row)
         }
 
       requireOwned = (user: UserRow, slug: String) =>
         effect {
           found <- database.findArticleOwnership(slug)
-          owned <- match found
+          => owned <- match found
             | None => Effect.fail(NotFound({ resource: "article" }))
             | Some(value) when value.authorId #! user.id => Effect.fail(Forbidden({ resource: "article" }))
             | Some(value) => Effect.succeed(value)
-          => owned
         }
 
       uniqueSlug = (title: String) =>
@@ -152,8 +150,7 @@ export ArticlesLive =
             slug <- uniqueSlug(title)
             articleId <- database.insertArticle(slug, title, description, body, author.id)
             _ <- database.replaceArticleTags(articleId, tags)
-            record <- loadArticle(slug, author.id)
-            => record
+            => record <- loadArticle(slug, author.id)
           }
 
         update: (user, slug, fields) =>
@@ -193,8 +190,7 @@ export ArticlesLive =
             _ <- match nextTags
               | None => Effect.void
               | Some(tags) => database.replaceArticleTags(owned.id, tags)
-            record <- loadArticle(existing.slug, user.id)
-            => record
+            => record <- loadArticle(existing.slug, user.id)
           }
 
         remove: (user, slug) =>
@@ -211,8 +207,7 @@ export ArticlesLive =
               | None => Effect.fail(NotFound({ resource: "article" }))
               | Some(value) => Effect.succeed(value)
             _ <- database.favoriteArticle(userId, owned.id)
-            record <- loadArticle(slug, userId)
-            => record
+            => record <- loadArticle(slug, userId)
           }
 
         unfavorite: (userId, slug) =>
@@ -222,8 +217,7 @@ export ArticlesLive =
               | None => Effect.fail(NotFound({ resource: "article" }))
               | Some(value) => Effect.succeed(value)
             _ <- database.unfavoriteArticle(userId, owned.id)
-            record <- loadArticle(slug, userId)
-            => record
+            => record <- loadArticle(slug, userId)
           }
 
         tags: () => database.listTags()

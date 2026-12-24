@@ -138,8 +138,14 @@ fe/
     README.md     SPA architecture and scripts
 ```
 
+## Trace an article request
+
+- [Domain schemas](be/src/domain.fun) check positive integer IDs and brand them by resource. Both HTTP interfaces use `commentIdOf` before deleting a comment.
+- [SSR handlers](fe/ssr/web.fun) call service accessors directly. `renderArticle` uses `par (2)` to read the article and comments together. Writes still follow the ownership checks in [the comments service](be/src/comments.fun).
+- [SPA page loading](fe/spa/src/page-load.fun) fetches the feed and tags concurrently. The [model](fe/spa/src/model.fun) separates session state from page state. A failed page renders its error instead of showing a loading message indefinitely.
+
 ## Notes
 
 - The JSON API and the SSR forms share the same Effect services, so all validation, authorization and persistence rules live in one place.
-- Internal records store absent `bio`/`image` as `""`; the JSON boundary (`api.fun`) converts these to `null` per the RealWorld API spec.
+- SQLite stores absent `bio` and `image` values as `""`. The JSON API returns `null`, and the SPA decodes missing values to `Option.none()`.
 - Sessions are stored in SQLite with a seven-day expiry. This is a demo app and does not include rate limiting or password reset.

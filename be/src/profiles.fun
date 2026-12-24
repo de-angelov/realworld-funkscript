@@ -1,7 +1,7 @@
 // Public profiles and follow relationships.
 import { Effect } from "effect"
 import { Database, DatabaseLive } from "./database.fun"
-import { ProfileRecord } from "./domain.fun"
+import { UserId, ProfileRecord } from "./domain.fun"
 import { AppError, NotFound } from "./errors.fun"
 
 fromRow = (username: String, bio: String, image: String, following: Number): ProfileRecord => ({
@@ -13,8 +13,8 @@ fromRow = (username: String, bio: String, image: String, following: Number): Pro
 
 export service Profiles = {
   get: (username: String, viewerId: Number) => Effect<ProfileRecord, AppError>
-  follow: (username: String, viewerId: Number) => Effect<ProfileRecord, AppError>
-  unfollow: (username: String, viewerId: Number) => Effect<ProfileRecord, AppError>
+  follow: (username: String, viewerId: UserId) => Effect<ProfileRecord, AppError>
+  unfollow: (username: String, viewerId: UserId) => Effect<ProfileRecord, AppError>
 }
 
 export ProfilesLive =
@@ -25,19 +25,17 @@ export ProfilesLive =
       loadProfile = (username: String, viewerId: Number) =>
         effect {
           found <- database.findProfileByUsername(username, viewerId)
-          profile <- match found
+          => profile <- match found
             | None => Effect.fail(NotFound({ resource: "profile" }))
             | Some(row) => Effect.sync(() => fromRow(row.username, row.bio, row.image, row.following))
-          => profile
         }
 
-      loadTargetId = (username: String, viewerId: Number) =>
+      loadTargetId = (username: String, viewerId: UserId) =>
         effect {
           found <- database.findProfileByUsername(username, viewerId)
-          target <- match found
+          => target <- match found
             | None => Effect.fail(NotFound({ resource: "profile" }))
             | Some(row) => Effect.succeed(row)
-          => target
         }
 
       => {

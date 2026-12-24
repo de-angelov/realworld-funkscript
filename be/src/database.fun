@@ -2,11 +2,11 @@
 import { Config, Effect, Option, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { SqliteClient } from "@effect/sql-sqlite-node"
-import { ArticleFilter, ArticleOwnership, ArticleRow, ArticleSummaryRow, CommentAndViewer, CommentOwnership, CommentRow, CountRow, InsertedId, ProfileRow, TagRow, UserRow } from "./domain.fun"
+import { ArticleFilter, ArticleOwnership, ArticleRow, ArticleSummaryRow, CommentAndViewer, CommentOwnership, CommentRow, CountRow, ArticleId, ArticleKey, CommentId, CommentKey, UserId, UserKey, ProfileRow, TagRow, UserRow } from "./domain.fun"
 import { DatabaseError } from "./errors.fun"
 
 schema UserUpdate = {
-  id: Number
+  id: UserId
   username: String
   email: String
   passwordHash: String
@@ -16,7 +16,7 @@ schema UserUpdate = {
 
 schema NewSession = {
   token: String
-  userId: Number
+  userId: UserId
 }
 
 schema NewArticle = {
@@ -24,11 +24,11 @@ schema NewArticle = {
   title: String
   description: String
   body: String
-  authorId: Number
+  authorId: UserId
 }
 
 schema ArticleUpdate = {
-  id: Number
+  id: ArticleId
   slug: String
   title: String
   description: String
@@ -45,7 +45,7 @@ schema ArticleAndViewer = {
 }
 
 schema ArticleIdRequest = {
-  articleId: Number
+  articleId: ArticleId
 }
 
 schema TagInput = {
@@ -53,13 +53,13 @@ schema TagInput = {
 }
 
 schema ArticleTagLink = {
-  articleId: Number
+  articleId: ArticleId
   name: String
 }
 
 schema FavoriteRequest = {
-  userId: Number
-  articleId: Number
+  userId: UserId
+  articleId: ArticleId
 }
 
 schema FeedRequest = {
@@ -73,18 +73,18 @@ schema ViewerRequest = {
 }
 
 schema CommentListRequest = {
-  articleId: Number
+  articleId: ArticleId
   viewerId: Number
 }
 
 schema NewComment = {
-  articleId: Number
-  authorId: Number
+  articleId: ArticleId
+  authorId: UserId
   body: String
 }
 
 schema CommentIdRequest = {
-  id: Number
+  id: CommentId
 }
 
 schema ProfileRequest = {
@@ -93,8 +93,8 @@ schema ProfileRequest = {
 }
 
 schema FollowRequest = {
-  followerId: Number
-  followingId: Number
+  followerId: UserId
+  followingId: UserId
 }
 
 schema Empty = {}
@@ -111,35 +111,35 @@ sqliteLayer = SqliteClient.layerConfig(sqliteConfig)
 export service Database = {
   findUserByEmail: (email: String) => Effect<Option<UserRow>, DatabaseError>
   findUserByUsername: (username: String) => Effect<Option<UserRow>, DatabaseError>
-  findUserById: (id: Number) => Effect<Option<UserRow>, DatabaseError>
-  insertUser: (username: String, email: String, passwordHash: String, bio: String, image: String) => Effect<Number, DatabaseError>
-  updateUser: (id: Number, username: String, email: String, passwordHash: String, bio: String, image: String) => Effect<Void, DatabaseError>
-  createSession: (token: String, userId: Number) => Effect<Void, DatabaseError>
+  findUserById: (id: UserId) => Effect<Option<UserRow>, DatabaseError>
+  insertUser: (username: String, email: String, passwordHash: String, bio: String, image: String) => Effect<UserId, DatabaseError>
+  updateUser: (id: UserId, username: String, email: String, passwordHash: String, bio: String, image: String) => Effect<Void, DatabaseError>
+  createSession: (token: String, userId: UserId) => Effect<Void, DatabaseError>
   findUserByToken: (token: String) => Effect<Option<UserRow>, DatabaseError>
   deleteSession: (token: String) => Effect<Void, DatabaseError>
   slugExists: (slug: String) => Effect<Boolean, DatabaseError>
-  insertArticle: (slug: String, title: String, description: String, body: String, authorId: Number) => Effect<Number, DatabaseError>
-  replaceArticleTags: (articleId: Number, tags: Array<String>) => Effect<Void, DatabaseError>
-  tagsForArticle: (articleId: Number) => Effect<Array<String>, DatabaseError>
+  insertArticle: (slug: String, title: String, description: String, body: String, authorId: UserId) => Effect<ArticleId, DatabaseError>
+  replaceArticleTags: (articleId: ArticleId, tags: Array<String>) => Effect<Void, DatabaseError>
+  tagsForArticle: (articleId: ArticleId) => Effect<Array<String>, DatabaseError>
   findArticleBySlug: (slug: String, viewerId: Number) => Effect<Option<ArticleRow>, DatabaseError>
   findArticleOwnership: (slug: String) => Effect<Option<ArticleOwnership>, DatabaseError>
   listArticles: (filter: ArticleFilter) => Effect<Array<ArticleSummaryRow>, DatabaseError>
   countArticles: (filter: ArticleFilter) => Effect<Number, DatabaseError>
-  listFeedArticles: (viewerId: Number, limit: Number, offset: Number) => Effect<Array<ArticleSummaryRow>, DatabaseError>
-  countFeedArticles: (viewerId: Number) => Effect<Number, DatabaseError>
-  updateArticle: (id: Number, slug: String, title: String, description: String, body: String) => Effect<Void, DatabaseError>
-  deleteArticle: (id: Number) => Effect<Void, DatabaseError>
-  favoriteArticle: (userId: Number, articleId: Number) => Effect<Void, DatabaseError>
-  unfavoriteArticle: (userId: Number, articleId: Number) => Effect<Void, DatabaseError>
+  listFeedArticles: (viewerId: UserId, limit: Number, offset: Number) => Effect<Array<ArticleSummaryRow>, DatabaseError>
+  countFeedArticles: (viewerId: UserId) => Effect<Number, DatabaseError>
+  updateArticle: (id: ArticleId, slug: String, title: String, description: String, body: String) => Effect<Void, DatabaseError>
+  deleteArticle: (id: ArticleId) => Effect<Void, DatabaseError>
+  favoriteArticle: (userId: UserId, articleId: ArticleId) => Effect<Void, DatabaseError>
+  unfavoriteArticle: (userId: UserId, articleId: ArticleId) => Effect<Void, DatabaseError>
   listTags: () => Effect<Array<String>, DatabaseError>
   findProfileByUsername: (username: String, viewerId: Number) => Effect<Option<ProfileRow>, DatabaseError>
-  followUser: (followerId: Number, followingId: Number) => Effect<Void, DatabaseError>
-  unfollowUser: (followerId: Number, followingId: Number) => Effect<Void, DatabaseError>
-  listComments: (articleId: Number, viewerId: Number) => Effect<Array<CommentRow>, DatabaseError>
-  insertComment: (articleId: Number, authorId: Number, body: String) => Effect<Number, DatabaseError>
-  findCommentById: (id: Number, viewerId: Number) => Effect<Option<CommentRow>, DatabaseError>
-  findCommentOwnership: (id: Number) => Effect<Option<CommentOwnership>, DatabaseError>
-  deleteComment: (id: Number) => Effect<Void, DatabaseError>
+  followUser: (followerId: UserId, followingId: UserId) => Effect<Void, DatabaseError>
+  unfollowUser: (followerId: UserId, followingId: UserId) => Effect<Void, DatabaseError>
+  listComments: (articleId: ArticleId, viewerId: Number) => Effect<Array<CommentRow>, DatabaseError>
+  insertComment: (articleId: ArticleId, authorId: UserId, body: String) => Effect<CommentId, DatabaseError>
+  findCommentById: (id: CommentId, viewerId: Number) => Effect<Option<CommentRow>, DatabaseError>
+  findCommentOwnership: (id: CommentId) => Effect<Option<CommentOwnership>, DatabaseError>
+  deleteComment: (id: CommentId) => Effect<Void, DatabaseError>
 }
 
 export DatabaseLive =
@@ -254,7 +254,7 @@ export DatabaseLive =
       })
 
       selectUserById = SqlSchema.findOneOption({
-        Request: Schema.Number
+        Request: UserId
         Result: UserRow
         execute: (id) => sql`
         SELECT id, username, email, password_hash AS passwordHash, bio, image
@@ -270,7 +270,7 @@ export DatabaseLive =
           bio: Schema.String
           image: Schema.String
         })
-        Result: InsertedId
+        Result: UserKey
         execute: (req) => sql`
         INSERT INTO users (username, email, password_hash, bio, image)
         VALUES (${req.username}, ${req.email}, ${req.passwordHash}, ${req.bio}, ${req.image})
@@ -314,13 +314,13 @@ export DatabaseLive =
 
       selectSlug = SqlSchema.findOneOption({
         Request: Schema.String
-        Result: InsertedId
+        Result: ArticleKey
         execute: (slug) => sql`SELECT id FROM articles WHERE slug = ${slug} LIMIT 1`
       })
 
       insertArticleRow = SqlSchema.findOne({
         Request: NewArticle
-        Result: InsertedId
+        Result: ArticleKey
         execute: (req) => sql`
         INSERT INTO articles (slug, title, description, body, author_id)
         VALUES (${req.slug}, ${req.title}, ${req.description}, ${req.body}, ${req.authorId})
@@ -514,7 +514,7 @@ export DatabaseLive =
 
       insertCommentRow = SqlSchema.findOne({
         Request: NewComment
-        Result: InsertedId
+        Result: CommentKey
         execute: (req) => sql`
         INSERT INTO comments (article_id, author_id, body)
         VALUES (${req.articleId}, ${req.authorId}, ${req.body})

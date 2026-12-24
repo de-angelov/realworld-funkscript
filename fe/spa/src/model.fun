@@ -1,23 +1,37 @@
 // SPA model schema and initial state.
+import { Option } from "effect"
 import { Component } from "effect/ui"
 import { AppMessage } from "./messages.fun"
 import { AppRoute } from "./routes.fun"
-import { Article, Comment, Profile, User, emptyArticle, emptyProfile, emptyUser } from "./types.fun"
+import { Article, Comment, Profile, User } from "./types.fun"
+
+export schema AuthState =
+  | CheckingSession
+  | Guest
+  | SignedIn(user: User)
+
+export schema PageState =
+  | Loading
+  | Ready
+  | LoadError(message: String)
+
+export tokenOf = (auth: AuthState): String =>
+  match auth
+    | SignedIn(user) => user.token
+    | CheckingSession => ""
+    | Guest => ""
 
 export schema AppModel = {
   route: AppRoute
-  token: String
-  user: User
-  authenticated: Boolean
-  authReady: Boolean
-  loading: Boolean
+  auth: AuthState
+  pageState: PageState
   errors: Array<String>
   articles: Array<Article>
   articlesCount: Number
   tags: Array<String>
-  article: Article
+  article: Option<Article>
   comments: Array<Comment>
-  profile: Profile
+  profile: Option<Profile>
   loginEmail: String
   loginPassword: String
   registerUsername: String
@@ -41,20 +55,17 @@ export schema AppProps = {
   route: AppRoute
 }
 
-export initialModel = (route: AppRoute, token: String): AppModel => ({
+export initialModel = (route: AppRoute): AppModel => ({
   route
-  token
-  user: emptyUser()
-  authenticated: false
-  authReady: false
-  loading: true
+  auth: CheckingSession
+  pageState: Loading
   errors: []
   articles: []
   articlesCount: 0
   tags: []
-  article: emptyArticle()
+  article: Option.none()
   comments: []
-  profile: emptyProfile()
+  profile: Option.none()
   loginEmail: ""
   loginPassword: ""
   registerUsername: ""

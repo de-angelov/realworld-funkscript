@@ -18,16 +18,16 @@ import {
 
 export schema Profile = {
   username: String
-  bio: String
-  image: String
+  bio: Option<String>
+  image: Option<String>
   following: Boolean
 }
 
 export schema User = {
   username: String
   email: String
-  bio: String
-  image: String
+  bio: Option<String>
+  image: Option<String>
   token: String
 }
 
@@ -35,7 +35,7 @@ export schema Article = {
   slug: String
   title: String
   description: String
-  body: String
+  body: Option<String>
   tagList: Array<String>
   createdAt: String
   updatedAt: String
@@ -57,9 +57,9 @@ export schema PageData = {
   articles: Array<Article>
   articlesCount: Number
   tags: Array<String>
-  article: Article
+  article: Option<Article>
   comments: Array<Comment>
-  profile: Profile
+  profile: Option<Profile>
 }
 
 export schema ArticleListData = {
@@ -67,51 +67,23 @@ export schema ArticleListData = {
   articlesCount: Number
 }
 
-export emptyProfile = (): Profile => ({
-  username: ""
-  bio: ""
-  image: ""
-  following: false
-})
-
-export emptyUser = (): User => ({
-  username: ""
-  email: ""
-  bio: ""
-  image: ""
-  token: ""
-})
-
-export emptyArticle = (): Article => ({
-  slug: ""
-  title: ""
-  description: ""
-  body: ""
-  tagList: []
-  createdAt: ""
-  updatedAt: ""
-  favorited: false
-  favoritesCount: 0
-  author: emptyProfile()
-})
-
-textOf = (value: JSNullish<String>): String =>
+optionalText = (value: JSNullish<String>): Option<String> =>
   match value
-    | Success(text) => text
-    | Failure(_) => ""
+    | Success(text) => Option.some(text)
+    | Failure(_) => Option.none()
 
 export toProfile = (raw: RawProfile): Profile => ({
   username: raw.username
-  bio: textOf(raw.bio)
-  image: textOf(raw.image)
+  bio: optionalText(raw.bio)
+  image: optionalText(raw.image)
   following: raw.following
 })
 
 export toUser = (raw: RawUser): User => ({
   username: raw.username
   email: raw.email
-  bio: textOf(raw.bio)
-  image: textOf(raw.image)
+  bio: optionalText(raw.bio)
+  image: optionalText(raw.image)
   token: raw.token
 })
 
@@ -119,7 +91,7 @@ export toArticle = (raw: RawArticle): Article => ({
   slug: raw.slug
   title: raw.title
   description: raw.description
-  body: Option.getOrElse(raw.body, () => "")
+  body: raw.body
   tagList: raw.tagList
   createdAt: raw.createdAt
   updatedAt: raw.updatedAt

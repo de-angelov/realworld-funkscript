@@ -5,7 +5,7 @@ import { Auth } from "./auth.fun"
 import { Articles } from "./articles.fun"
 import { Comments } from "./comments.fun"
 import { Profiles } from "./profiles.fun"
-import { ArticleQuery, ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow } from "./domain.fun"
+import { ArticleQuery, ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow, commentIdOf } from "./domain.fun"
 import { LoginUserBody, NewArticleBody, NewCommentBody, RegisterUserBody, UpdateArticleBody, UpdateUserBody } from "../../common/contract.fun"
 import { AppError, Conflict, CryptoError, DatabaseError, Forbidden, InvalidCredentials, NotFound, Unauthorized, ValidationError } from "./errors.fun"
 
@@ -142,13 +142,13 @@ bearerToken = (request: HttpServerRequest.HttpServerRequest): Option<String> =>
         Option.some(header |> slice(6) |> trim)
     | _ => Option.none()
 
-viewerIdOf = (user: Option<{ id: Number }>) =>
+viewerIdOf = (user: Option<UserRow>) =>
   match user
     | Some(account) => account.id
     | None => 0
 
 parseIntParam = (value: String, fallback: Number) =>
-  decoded = Schema.decodeUnknownOption(Schema.NumberFromString)(value)
+  decoded = Schema.decodeUnknownOption(Schema.NumberFromString.check(Schema.isInt()))(value)
   => decoded |> Option.getOrElse(() => fallback)
 
 clampLimit = (value: String) =>
@@ -164,19 +164,13 @@ clampOffset = (value: String) =>
     | parsed < 0 => 0
     | _ => parsed
 
-commentIdOf = (raw: String) =>
-  match Schema.decodeUnknownOption(Schema.NumberFromString)(raw)
-    | Some(value) => Effect.succeed(value)
-    | None => Effect.fail(NotFound({ resource: "comment" }))
-
 // --- Users and authentication ---
 
 registerHandler =
   effect {
     body <- HttpServerRequest.schemaBodyJson(RegisterUserBody) |> mapError(invalidBody)
     session <- Auth.register(body.user)
-    response = jsonResponse(userJson(session.user, session.token), 201)
-    => response
+    => jsonResponse(userJson(session.user, session.token), 201)
   }
   |> handleErrors
 
@@ -184,8 +178,7 @@ loginHandler =
   effect {
     body <- HttpServerRequest.schemaBodyJson(LoginUserBody) |> mapError(invalidBody)
     session <- Auth.login(body.user)
-    response = jsonResponse(userJson(session.user, session.token), 200)
-    => response
+    => jsonResponse(userJson(session.user, session.token), 200)
   }
   |> handleErrors
 
@@ -195,8 +188,7 @@ currentUserHandler =
     token = bearerToken(request)
     user <- Auth.requireUser(token)
     tokenText = token |> getOrElse(() => "")
-    response = jsonResponse(userJson(user, tokenText), 200)
-    => response
+    => jsonResponse(userJson(user, tokenText), 200)
   }
   |> handleErrors
 
@@ -208,8 +200,7 @@ updateUserHandler =
     body <- HttpServerRequest.schemaBodyJson(UpdateUserBody) |> mapError(invalidBody)
     updated <- Auth.updateUser(user, body.user)
     tokenText = token |> getOrElse(() => "")
-    response = jsonResponse(userJson(updated, tokenText), 200)
-    => response
+    => jsonResponse(userJson(updated, tokenText), 200)
   }
   |> handleErrors
 
@@ -221,8 +212,7 @@ getProfileHandler =
     request <- HttpServerRequest.HttpServerRequest
     viewer <- Auth.optionalUser(bearerToken(request))
     profile <- Profiles.get(params.username, viewerIdOf(viewer))
-    response = jsonResponse(profileJson(profile), 200)
-    => response
+    => jsonResponse(profileJson(profile), 200)
   }
   |> handleErrors
 
@@ -232,8 +222,7 @@ followProfileHandler =
     request <- HttpServerRequest.HttpServerRequest
     user <- Auth.requireUser(bearerToken(request))
     profile <- Profiles.follow(params.username, user.id)
-    response = jsonResponse(profileJson(profile), 200)
-    => response
+    => jsonResponse(profileJson(profile), 200)
   }
   |> handleErrors
 
@@ -243,8 +232,7 @@ unfollowProfileHandler =
     request <- HttpServerRequest.HttpServerRequest
     user <- Auth.requireUser(bearerToken(request))
     profile <- Profiles.unfollow(params.username, user.id)
-    response = jsonResponse(profileJson(profile), 200)
-    => response
+    => jsonResponse(profileJson(profile), 200)
   }
   |> handleErrors
 
@@ -263,8 +251,7 @@ listArticlesHandler =
       limit: clampLimit(query.limit)
       offset: clampOffset(query.offset)
     })
-    response = jsonResponse(articleListJson(result.articles, result.articlesCount), 200)
-    => response
+    => jsonResponse(articleListJson(result.articles, result.articlesCount), 200)
   }
   |> handleErrors
 
@@ -274,8 +261,7 @@ feedHandler =
     user <- Auth.requireUser(bearerToken(request))
     query <- HttpServerRequest.schemaSearchParams(FeedQuery) |> mapError(invalidParams)
     result <- Articles.feed(user.id, clampLimit(query.limit), clampOffset(query.offset))
-    response = jsonResponse(articleListJson(result.articles, result.articlesCount), 200)
-    => response
+    => jsonResponse(articleListJson(result.articles, result.articlesCount), 200)
   }
   |> handleErrors
 
@@ -285,8 +271,7 @@ createArticleHandler =
     user <- Auth.requireUser(bearerToken(request))
     body <- HttpServerRequest.schemaBodyJson(NewArticleBody) |> mapError(invalidBody)
     article <- Articles.create(user, body.article)
-    response = jsonResponse(articleJson(article), 201)
-    => response
+    => jsonResponse(articleJson(article), 201)
   }
   |> handleErrors
 
@@ -296,8 +281,7 @@ getArticleHandler =
     request <- HttpServerRequest.HttpServerRequest
     viewer <- Auth.optionalUser(bearerToken(request))
     article <- Articles.get(params.slug, viewerIdOf(viewer))
-    response = jsonResponse(articleJson(article), 200)
-    => response
+    => jsonResponse(articleJson(article), 200)
   }
   |> handleErrors
 
@@ -308,8 +292,7 @@ updateArticleHandler =
     user <- Auth.requireUser(bearerToken(request))
     body <- HttpServerRequest.schemaBodyJson(UpdateArticleBody) |> mapError(invalidBody)
     article <- Articles.update(user, params.slug, body.article)
-    response = jsonResponse(articleJson(article), 200)
-    => response
+    => jsonResponse(articleJson(article), 200)
   }
   |> handleErrors
 
@@ -329,8 +312,7 @@ favoriteHandler =
     request <- HttpServerRequest.HttpServerRequest
     user <- Auth.requireUser(bearerToken(request))
     article <- Articles.favorite(user.id, params.slug)
-    response = jsonResponse(articleJson(article), 200)
-    => response
+    => jsonResponse(articleJson(article), 200)
   }
   |> handleErrors
 
@@ -340,16 +322,14 @@ unfavoriteHandler =
     request <- HttpServerRequest.HttpServerRequest
     user <- Auth.requireUser(bearerToken(request))
     article <- Articles.unfavorite(user.id, params.slug)
-    response = jsonResponse(articleJson(article), 200)
-    => response
+    => jsonResponse(articleJson(article), 200)
   }
   |> handleErrors
 
 tagsHandler =
   effect {
     tags <- Articles.tags()
-    response = jsonResponse(tagsResponseJson(tags), 200)
-    => response
+    => jsonResponse(tagsResponseJson(tags), 200)
   }
   |> handleErrors
 
@@ -361,8 +341,7 @@ listCommentsHandler =
     request <- HttpServerRequest.HttpServerRequest
     viewer <- Auth.optionalUser(bearerToken(request))
     comments <- Comments.list(params.slug, viewerIdOf(viewer))
-    response = jsonResponse(commentsResponseJson(comments), 200)
-    => response
+    => jsonResponse(commentsResponseJson(comments), 200)
   }
   |> handleErrors
 
@@ -374,8 +353,7 @@ createCommentHandler =
     body <- HttpServerRequest.schemaBodyJson(NewCommentBody) |> mapError(invalidBody)
     bodyField: JSNullish<String> = body.comment.body
     comment <- Comments.create(user, params.slug, bodyField)
-    response = jsonResponse(commentResponseJson(comment), 201)
-    => response
+    => jsonResponse(commentResponseJson(comment), 201)
   }
   |> handleErrors
 

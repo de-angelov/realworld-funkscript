@@ -115,6 +115,14 @@ check(r.status === 200 && r.json.article.favorited === false && r.json.article.f
 r = await api(`/api/articles/${slug}/comments`, { method: 'POST', headers: H, body: JSON.stringify({ comment: { body: 'Test comment body' } }) });
 check(r.status === 201 && Object.keys(r.json.comment).length === 5 && Object.keys(r.json.comment.author).length === 4 && r.json.comment.author.username === `u_${uid}_upd`, 'create comment', r);
 const commentId = r.json.comment.id;
+const page = await api(`/article/${slug}`);
+check(page.status === 200 && page.text.includes('Test comment body'), 'SSR article with comments', page.status);
+for (const invalidId of ['0', '-1', '1.5', 'not-a-number']) {
+  r = await api(`/api/articles/${slug}/comments/${invalidId}`, { method: 'DELETE', headers: H });
+  check(r.status === 404 && r.json?.errors?.comment?.[0] === 'not found', `reject comment ID ${invalidId}`, r);
+}
+r = await api(`/api/articles/${slug}/comments`, { method: 'POST', headers: H, body: JSON.stringify({ comment: { body: '   ' } }) });
+check(r.status === 422 && r.json.errors.body[0] === "can't be blank", 'whitespace comment 422', r);
 r = await api(`/api/articles/${slug}/comments`, { method: 'POST', headers: H2, body: JSON.stringify({ comment: { body: 'A comment' } }) });
 const commentId2 = r.json.comment.id;
 r = await api(`/api/articles/${slug}/comments/${commentId2}`, { method: 'DELETE', headers: H });
@@ -154,6 +162,8 @@ r = await api(`/api/profiles/v_${uid}/follow`, { method: 'DELETE', headers: H })
 check(r.status === 200 && r.json.profile.following === false, 'unfollow', r);
 
 // pagination and cleanup
+r = await api(`/api/articles?author=u_${uid}_upd&limit=1.5&offset=0.5`);
+check(r.status === 200 && r.json.articles.length === 3, 'fractional pagination uses integer defaults', r);
 r = await api(`/api/articles?author=u_${uid}_upd&limit=1`);
 check(r.status === 200 && r.json.articles.length === 1 && r.json.articlesCount === 3, 'pagination limit', r);
 r = await api(`/api/articles?author=u_${uid}_upd&limit=1&offset=1`);
@@ -164,5 +174,7 @@ for (const s of [slug, rA.json.article.slug, rB.json.article.slug]) {
 }
 r = await api('/api/articles/' + slug);
 check(r.status === 404 && r.json.errors.article[0] === 'not found', 'deleted article 404', r);
+r = await api('/article/' + slug);
+check(r.status === 404, 'SSR missing article', r.status);
   return failuresList;
 }

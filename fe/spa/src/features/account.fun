@@ -1,10 +1,11 @@
+import { Option } from "effect"
 import { Command, Component } from "effect/ui"
 import { clearStoredToken, readStoredToken, request, storeToken, storeTokenIfPresent, toJson } from "../api.fun"
 import { AccountEvent, AccountField, AccountMessage, AppMessage, AuthFailed, AuthSucceeded, CurrentUserFailed, CurrentUserLoaded, SettingsFailed, SettingsSucceeded } from "../messages.fun"
-import { AppModel, AppProps, AppUpdate, initialModel } from "../model.fun"
+import { AppModel, AppProps, AppUpdate, initialModel, Guest, SignedIn, Ready, Loading, tokenOf } from "../model.fun"
 import { loadCommandFor } from "../page-load.fun"
 import { AppRoute, homeCommand, loginCommand, profileCommand, requiresAuth } from "../routes.fun"
-import { User, decodeUser, emptyUser, errorMessage } from "../types.fun"
+import { User, decodeUser, errorMessage } from "../types.fun"
 
 schema AppInit = Component.Init<AppModel, AppMessage, Never, AppProps>
 
@@ -49,7 +50,7 @@ authResult = (ok: Boolean, status: Number, body: String): AccountMessage =>
   match ok
     | false => AuthFailed(errorMessage(status, body))
     | true => match decodeUser(body)
-      | Some(user) => AuthSucceeded(user, user.token)
+      | Some(user) => AuthSucceeded(user)
       | None => AuthFailed("Invalid response from server.")
 
 Login = Command.make("Login", { args: LoginArgs }, (args) =>
@@ -100,24 +101,24 @@ export fillSettingsFromUser = (model: AppModel, user: User): AppModel => ({
   ...model
   settingsUsername: user.username
   settingsEmail: user.email
-  settingsBio: user.bio
-  settingsImage: user.image
+  settingsBio: Option.getOrElse(user.bio, () => "")
+  settingsImage: Option.getOrElse(user.image, () => "")
   settingsPassword: ""
 })
 
 initEmptyToken = (step: AppInit, route: AppRoute, model: AppModel) =>
-  ready = { ...model, authReady: true }
+  ready = { ...model, auth: Guest }
   => match requiresAuth(route)
     | true =>
-        step.set({ ...ready, loading: false }).run(Command.asNoop(loginCommand()))
+        step.set({ ...ready, pageState: Ready }).run(Command.asNoop(loginCommand()))
     | false => match loadCommandFor(route, "")
       | Some(command) => step.set(ready).run(command)
-      | None => step.set({ ...ready, loading: false })
+      | None => step.set({ ...ready, pageState: Ready })
 
 export initApp = (step: AppInit) =>
   route = step.props.route
   token = readStoredToken()
-  model = initialModel(route, token)
+  model = initialModel(route)
   => match token
     | "" => initEmptyToken(step, route, model)
     | _ => step.set(model).run(LoadCurrentUser.make({ token }))
@@ -127,11 +128,8 @@ handleCurrentUserLoaded = (step: AppUpdate, user: User) =>
   model = step.model
   base = {
     ...model
-    token: user.token
-    user
-    authenticated: true
-    authReady: true
-    loading: false
+    auth: SignedIn(user)
+    pageState: Ready
   }
   next =
     match model.route
@@ -139,36 +137,30 @@ handleCurrentUserLoaded = (step: AppUpdate, user: User) =>
       | _ => base
   => match loadCommandFor(model.route, user.token)
     | None => step.set(next)
-    | Some(command) => step.set(next).run(command)
+    | Some(command) => step.set({ ...next, pageState: Loading }).run(command)
 
 handleCurrentUserFailed = (step: AppUpdate) =>
   clearStoredToken()
   model = step.model
   base = {
     ...model
-    token: ""
-    user: emptyUser()
-    authenticated: false
-    authReady: true
-    loading: false
+    auth: Guest
+    pageState: Ready
   }
   => match requiresAuth(model.route)
     | true => step.set(base).run(Command.asNoop(loginCommand()))
     | false => match loadCommandFor(model.route, "")
       | None => step.set(base)
-      | Some(command) => step.set(base).run(command)
+      | Some(command) => step.set({ ...base, pageState: Loading }).run(command)
 
-handleAuthSucceeded = (step: AppUpdate, user: User, token: String) =>
-  storeToken(token)
+handleAuthSucceeded = (step: AppUpdate, user: User) =>
+  storeToken(user.token)
   model = step.model
   next = {
     ...model
-    token
-    user
-    authenticated: true
-    authReady: true
+    auth: SignedIn(user)
     errors: []
-    loading: true
+    pageState: Loading
     loginPassword: ""
     registerPassword: ""
   }
@@ -178,14 +170,13 @@ handleSettingsSucceeded = (step: AppUpdate, user: User) =>
   model = step.model
   token =
     match user.token #= ""
-      | true => model.token
+      | true => tokenOf(model.auth)
       | false => user.token
   storeTokenIfPresent(user.token)
   nextUser = { ...user, token }
   => step.set({
     ...model
-    user: nextUser
-    token
+    auth: SignedIn(nextUser)
     errors: []
   }).run(Command.asNoop(profileCommand(user.username)))
 
@@ -207,7 +198,7 @@ handleSubmittedRegister = (step: AppUpdate) =>
 handleSubmittedSettings = (step: AppUpdate) =>
   model = step.model
   command = UpdateSettings.make({
-    token: model.token
+    token: tokenOf(model.auth)
     username: model.settingsUsername
     email: model.settingsEmail
     bio: model.settingsBio
@@ -221,10 +212,7 @@ handleLoggedOut = (step: AppUpdate) =>
   clearStoredToken()
   next = {
     ...model
-    token: ""
-    user: emptyUser()
-    authenticated: false
-    authReady: true
+    auth: Guest
     errors: []
   }
   => step.set(next).run(Command.asNoop(homeCommand()))
@@ -250,7 +238,7 @@ export updateAccount = (step: AppUpdate, message: AccountMessage) =>
     | SubmittedLogin => handleSubmittedLogin(step)
     | SubmittedRegister => handleSubmittedRegister(step)
     | SubmittedSettings => handleSubmittedSettings(step)
-    | AuthSucceeded(user, token) => handleAuthSucceeded(step, user, token)
+    | AuthSucceeded(user) => handleAuthSucceeded(step, user)
     | AuthFailed(failure) => step.evolve({ errors: [failure] })
     | SettingsFailed(failure) => step.evolve({ errors: [failure] })
     | SettingsSucceeded(user) => handleSettingsSucceeded(step, user)

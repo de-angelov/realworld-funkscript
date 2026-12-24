@@ -64,7 +64,7 @@ export HomeView = (h: AppH, model: AppModel, activeTag: String) =>
         h.div.class("col-md-9").children(
           h.div.class("feed-toggle").children(
             h.ul.class("nav nav-pills outline-active").children(
-              YourFeedTab(h, model.authenticated, activeFeed),
+              YourFeedTab(h, model.auth._tag #= "SignedIn", activeFeed),
               GlobalFeedTab(h, activeFeed),
               TagTab(h, activeTag)
             )
@@ -87,9 +87,9 @@ export HomeView = (h: AppH, model: AppModel, activeTag: String) =>
   )
 
 ProfileAction = (h: AppH, model: AppModel, profile: Profile) =>
-  isOwner = match model.authenticated
-    | true => model.user.username #= profile.username
-    | false => false
+  isOwner = match model.auth
+    | SignedIn(user) => user.username #= profile.username
+    | _ => false
   => match isOwner
     | true =>
         h.a
@@ -98,10 +98,10 @@ ProfileAction = (h: AppH, model: AppModel, profile: Profile) =>
           .children("Edit Profile Settings")
     | false => FollowButton(h, profile.username, profile.following)
 
-bioBlock = (h: AppH, bio: String) =>
-  match (bio |> trim) #= ""
-    | true => ""
-    | false => h.p(bio)
+bioBlock = (h: AppH, bio: Option<String>) =>
+  match bio
+    | Some(text) when (text |> trim) #! "" => h.p(text)
+    | _ => ""
 
 export ProfileView = (h: AppH, model: AppModel, profile: Profile, favoritesTab: Boolean) =>
   page = pageOfRoute(model.route)

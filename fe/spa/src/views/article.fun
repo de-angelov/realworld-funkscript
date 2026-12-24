@@ -1,3 +1,4 @@
+import { Option } from "effect"
 import { ArticleEvent, ClickedDeleteArticle, ClickedDeleteComment, CommentBodyChanged, SubmittedComment } from "../messages.fun"
 import { AppModel } from "../model.fun"
 import { AppRoute, profileHref } from "../routes.fun"
@@ -5,9 +6,9 @@ import { Article, Comment } from "../types.fun"
 import { AppH, ErrorBanner, FavoriteButton, FollowButton, avatarSrc } from "./shared.fun"
 
 ArticleAuthorActions = (h: AppH, model: AppModel, article: Article) =>
-  isAuthor = match model.authenticated
-    | true => model.user.username #= article.author.username
-    | false => false
+  isAuthor = match model.auth
+    | SignedIn(user) => user.username #= article.author.username
+    | _ => false
   => match isAuthor
     | true => [
         h.a
@@ -23,9 +24,9 @@ ArticleAuthorActions = (h: AppH, model: AppModel, article: Article) =>
     | false => [FollowButton(h, article.author.username, article.author.following)]
 
 CommentModOptions = (h: AppH, comment: Comment, model: AppModel) =>
-  isAuthor = match model.authenticated
-    | true => model.user.username #= comment.author.username
-    | false => false
+  isAuthor = match model.auth
+    | SignedIn(user) => user.username #= comment.author.username
+    | _ => false
   => match isAuthor
     | true =>
         h.span.class("mod-options").children(
@@ -47,7 +48,7 @@ CommentCard = (h: AppH, comment: Comment, model: AppModel) =>
   )
 
 CommentForm = (h: AppH, model: AppModel) =>
-  match model.authenticated
+  match model.auth._tag #= "SignedIn"
     | true =>
         h.div.class("card comment-form").children(
           h.div.class("card-block").children(
@@ -74,9 +75,8 @@ CommentForm = (h: AppH, model: AppModel) =>
           " to add comments on this article."
         )
 
-export ArticleView = (h: AppH, model: AppModel) =>
-  article = model.article
-  paragraphs = article.body |> split("\n")
+export ArticleView = (h: AppH, model: AppModel, article: Article) =>
+  paragraphs = Option.getOrElse(article.body, () => "") |> split("\n")
   => h.div.class("article-page").children(
     h.div.class("banner").children(
       h.div.class("container").children(

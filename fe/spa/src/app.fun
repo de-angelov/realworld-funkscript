@@ -1,3 +1,4 @@
+import { Option } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { fillSettingsFromUser, initApp, updateAccount } from "./features/account.fun"
@@ -5,49 +6,45 @@ import { updateArticle } from "./features/article.fun"
 import { fillEditor, updateEditor } from "./features/editor.fun"
 import { updateSocial } from "./features/social.fun"
 import { AppMessage, ChangedRoute } from "./messages.fun"
-import { AppModel, AppProps, AppUpdate } from "./model.fun"
+import { AppModel, AppProps, AppUpdate, Loading, Ready, LoadError, tokenOf } from "./model.fun"
 import { loadCommandFor } from "./page-load.fun"
 import { AppRoute, loginCommand, requiresAuth, routeKeyOf } from "./routes.fun"
-import { PageData, emptyArticle } from "./types.fun"
+import { PageData } from "./types.fun"
 import { Navbar, PageContent } from "./views.fun"
 
 handleRouteCommand = (step: AppUpdate, route: AppRoute, base: AppModel) =>
-  match loadCommandFor(route, step.model.token)
-    | None => step.set({ ...base, loading: false })
+  match loadCommandFor(route, tokenOf(step.model.auth))
+    | None => step.set({ ...base, pageState: Ready })
     | Some(command) => step.set(base).run(command)
-
-handleRouteLoad = (step: AppUpdate, route: AppRoute) =>
-  model = step.model
-  base = {
-    ...model
-    route
-    errors: []
-    loading: true
-  }
-  needsLogin = requiresAuth(route) and not model.authenticated
-  => match
-    | not model.authReady => step.set(base)
-    | needsLogin => step.set({ ...base, loading: false }).run(loginCommand())
-    | _ => handleRouteCommand(step, route, base)
 
 handleChangedRoute = (step: AppUpdate, route: AppRoute) =>
   model = step.model
-  => match route
-    | { _tag: "Editor" } =>
-        step.set(fillEditor({
-          ...model
-          route
-          errors: []
-          loading: false
-        }, emptyArticle()))
-    | { _tag: "Settings" } when model.authenticated =>
-        step.set(fillSettingsFromUser({
-          ...model
-          route
-          errors: []
-          loading: false
-        }, model.user))
-    | _ => handleRouteLoad(step, route)
+  base: AppModel = {
+    ...model
+    route
+    errors: []
+    pageState: Loading
+    article: Option.none()
+    profile: Option.none()
+    comments: []
+  }
+  => match model.auth
+    | CheckingSession => step.set(base)
+    | Guest when requiresAuth(route) => step.set(base).run(loginCommand())
+    | SignedIn(user) => match route
+      | { _tag: "Settings" } => step.set(fillSettingsFromUser({ ...base, pageState: Ready }, user))
+      | { _tag: "Editor" } => step.set({
+        ...base
+        pageState: Ready
+        editorSlug: ""
+        editorTitle: ""
+        editorDescription: ""
+        editorBody: ""
+        editorTagInput: ""
+        editorTags: []
+      })
+      | _ => handleRouteCommand(step, route, base)
+    | Guest => handleRouteCommand(step, route, base)
 
 handlePageLoaded = (step: AppUpdate, page: PageData) =>
   model = step.model
@@ -57,7 +54,7 @@ handlePageLoaded = (step: AppUpdate, page: PageData) =>
     | true =>
         base = {
           ...model
-          loading: false
+          pageState: Ready
           errors: []
           articles: page.articles
           articlesCount: page.articlesCount
@@ -66,9 +63,8 @@ handlePageLoaded = (step: AppUpdate, page: PageData) =>
           comments: page.comments
           profile: page.profile
         }
-        match model.route
-          | { _tag: "EditArticle" } =>
-              step.set(fillEditor(base, page.article))
+        match page.article
+          | Some(article) when model.route._tag #= "EditArticle" => step.set(fillEditor(base, article))
           | _ => step.set(base)
 
 handlePageFailed = (step: AppUpdate, routeKey: String, message: String) =>
@@ -78,8 +74,7 @@ handlePageFailed = (step: AppUpdate, routeKey: String, message: String) =>
     | false => model
     | true => step.set({
       ...model
-      loading: false
-      errors: [message]
+      pageState: LoadError(message)
     })
 
 updateApp = (step: AppUpdate, message: AppMessage) =>

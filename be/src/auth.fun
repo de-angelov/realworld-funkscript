@@ -73,8 +73,7 @@ export AuthLive =
               bio: ""
               image: ""
             }
-            session <- createSession(user)
-            => session
+            => session <- createSession(user)
           }
 
         login: (fields) =>
@@ -86,10 +85,9 @@ export AuthLive =
               | None => invalidCredentials()
               | Some(row) => Effect.succeed(row)
             valid <- passwords.verify(password, user.passwordHash)
-            session <- match valid
+            => session <- match valid
               | true => createSession(user)
               | false => invalidCredentials()
-            => session
           }
 
         requireUser: (token) =>
@@ -98,10 +96,9 @@ export AuthLive =
             | Some(value) =>
                 effect {
                   found <- database.findUserByToken(value)
-                  user <- match found
+                  => user <- match found
                     | None => Effect.fail(Unauthorized({ message: "invalid" }))
                     | Some(row) => Effect.succeed(row)
-                  => user
                 }
 
         optionalUser: (token) =>
@@ -139,8 +136,7 @@ export AuthLive =
               | Success(text) =>
                   effect {
                     password <- validatePasswordText(text, "password")
-                    hash <- passwords.hash(password)
-                    => hash
+                    => hash <- passwords.hash(password)
                   }
 
             bio <- match bioField

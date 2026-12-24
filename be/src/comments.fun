@@ -1,7 +1,7 @@
 // Article comments with author-only deletion.
 import { Effect, Option } from "effect"
 import { Database, DatabaseLive } from "./database.fun"
-import { CommentRecord, CommentRow, UserRow, requireNonBlank } from "./domain.fun"
+import { CommentId, CommentRecord, CommentRow, UserRow, requireNonBlank } from "./domain.fun"
 import { AppError, DatabaseError, Forbidden, NotFound } from "./errors.fun"
 
 toComment = (row: CommentRow): CommentRecord => ({
@@ -20,7 +20,7 @@ toComment = (row: CommentRow): CommentRecord => ({
 export service Comments = {
   list: (slug: String, viewerId: Number) => Effect<Array<CommentRecord>, AppError>
   create: (user: UserRow, slug: String, bodyField: JSNullish<String>) => Effect<CommentRecord, AppError>
-  remove: (user: UserRow, slug: String, id: Number) => Effect<Void, AppError>
+  remove: (user: UserRow, slug: String, id: CommentId) => Effect<Void, AppError>
 }
 
 export CommentsLive =
@@ -31,10 +31,9 @@ export CommentsLive =
       requireArticle = (slug: String) =>
         effect {
           found <- database.findArticleOwnership(slug)
-          article <- match found
+          => article <- match found
             | None => Effect.fail(NotFound({ resource: "article" }))
             | Some(value) => Effect.succeed(value)
-          => article
         }
 
       => {
@@ -52,12 +51,11 @@ export CommentsLive =
             body <- requireNonBlank(bodyField, "body")
             commentId <- database.insertComment(article.id, user.id, body)
             found <- database.findCommentById(commentId, user.id)
-            comment <- match found
+            => comment <- match found
               | None => Effect.fail(DatabaseError({
                 message: "Could not load the created comment."
               }))
               | Some(row) => Effect.sync(() => toComment(row))
-            => comment
           }
 
         remove: (user, slug, id) =>

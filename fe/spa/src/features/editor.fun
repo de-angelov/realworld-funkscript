@@ -1,7 +1,8 @@
+import { Option } from "effect"
 import { Command } from "effect/ui"
 import { encodePart, request, toJson } from "../api.fun"
 import { ArticleFailed, ArticleSaved, EditorEvent, EditorField, EditorMessage } from "../messages.fun"
-import { AppModel, AppUpdate } from "../model.fun"
+import { AppModel, AppUpdate, Loading, tokenOf } from "../model.fun"
 import { articleCommand } from "../routes.fun"
 import { Article, decodeArticle, errorMessage } from "../types.fun"
 
@@ -57,7 +58,7 @@ addTags = (existing: Array<String>, raw: String): Array<String> =>
 handleSubmittedArticle = (step: AppUpdate) =>
   model = step.model
   command = SaveArticle.make({
-    token: model.token
+    token: tokenOf(model.auth)
     slug: model.editorSlug
     title: model.editorTitle
     description: model.editorDescription
@@ -71,8 +72,7 @@ handleArticleSaved = (step: AppUpdate, article: Article) =>
   => step.set({
     ...model
     errors: []
-    article
-    loading: true
+    pageState: Loading
   }).run(Command.asNoop(articleCommand(article.slug)))
 
 handleAddedEditorTag = (step: AppUpdate) =>
@@ -93,7 +93,7 @@ export fillEditor = (model: AppModel, article: Article): AppModel => ({
   editorSlug: article.slug
   editorTitle: article.title
   editorDescription: article.description
-  editorBody: article.body
+  editorBody: Option.getOrElse(article.body, () => "")
   editorTagInput: ""
   editorTags: article.tagList
 })

@@ -1,3 +1,4 @@
+import { Option } from "effect"
 import { Command } from "effect/ui"
 import { encodePart, request } from "../api.fun"
 import { FavoriteUpdated, FollowUpdated, SocialActionFailed, SocialEvent, SocialMessage } from "../messages.fun"
@@ -70,9 +71,9 @@ updateArticleAuthor = (article: Article, updated: Profile): Article =>
     | false => article
 
 favoriteStateOf = (model: AppModel, slug: String): Boolean =>
-  match model.article.slug #= slug
-    | true => model.article.favorited
-    | false =>
+  match model.article
+    | Some(article) when article.slug #= slug => article.favorited
+    | _ =>
       model.articles
       |> findFirst((article) => article.slug #= slug)
       |> match
@@ -87,21 +88,21 @@ articleAuthorFollowing = (articles: Array<Article>, username: String): Boolean =
     | None => false
 
 followingFromModel = (model: AppModel, username: String): Boolean =>
-  match model.article.author.username #= username
-    | true => model.article.author.following
-    | false => articleAuthorFollowing(model.articles, username)
+  match model.article
+    | Some(article) when article.author.username #= username => article.author.following
+    | _ => articleAuthorFollowing(model.articles, username)
 
 followingStateOf = (model: AppModel, username: String): Boolean =>
-  match model.profile.username #= username
-    | true => model.profile.following
-    | false => followingFromModel(model, username)
+  match model.profile
+    | Some(profile) when profile.username #= username => profile.following
+    | _ => followingFromModel(model, username)
 
 handleFavoriteUpdated = (step: AppUpdate, article: Article) =>
   model = step.model
   nextArticle =
-    match model.article.slug #= article.slug
-      | true => article
-      | false => model.article
+    match model.article
+      | Some(current) when current.slug #= article.slug => Option.some(article)
+      | _ => model.article
   nextArticles =
     model.articles
     |> map((item) =>
@@ -118,8 +119,8 @@ handleFavoriteUpdated = (step: AppUpdate, article: Article) =>
 
 handleFollowUpdated = (step: AppUpdate, profile: Profile) =>
   model = step.model
-  nextProfile = updateProfileFields(model.profile, profile)
-  nextArticle = updateArticleAuthor(model.article, profile)
+  nextProfile = Option.map(model.profile, (current) => updateProfileFields(current, profile))
+  nextArticle = Option.map(model.article, (current) => updateArticleAuthor(current, profile))
   nextArticles = model.articles |> map((item) => updateArticleAuthor(item, profile))
   => step.set({
     ...model
@@ -130,21 +131,23 @@ handleFollowUpdated = (step: AppUpdate, profile: Profile) =>
   })
 
 handleClickedFavorite = (step: AppUpdate, slug: String) =>
-  match step.model.authenticated
-    | false => step.run(Command.asNoop(loginCommand()))
-    | true =>
+  match step.model.auth
+    | Guest => step.run(Command.asNoop(loginCommand()))
+    | CheckingSession => step.model
+    | SignedIn(user) =>
         step.run(ToggleFavorite.make({
-          token: step.model.token
+          token: user.token
           slug
           favorited: favoriteStateOf(step.model, slug)
         }))
 
 handleClickedFollow = (step: AppUpdate, username: String) =>
-  match step.model.authenticated
-    | false => step.run(Command.asNoop(loginCommand()))
-    | true =>
+  match step.model.auth
+    | Guest => step.run(Command.asNoop(loginCommand()))
+    | CheckingSession => step.model
+    | SignedIn(user) =>
         step.run(ToggleFollow.make({
-          token: step.model.token
+          token: user.token
           username
           following: followingStateOf(step.model, username)
         }))

@@ -10,7 +10,7 @@ export schema AccountMessage =
   | SubmittedLogin
   | SubmittedRegister
   | SubmittedSettings
-  | AuthSucceeded(user: User, token: String)
+  | AuthSucceeded(user: User)
   | AuthFailed(message: String)
   | SettingsSucceeded(user: User)
   | SettingsFailed(message: String)
