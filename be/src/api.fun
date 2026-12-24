@@ -6,7 +6,7 @@ import { Articles } from "./articles.fun"
 import { Comments } from "./comments.fun"
 import { Profiles } from "./profiles.fun"
 import { ArticleQuery, ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow, commentIdOf, viewerIdOf } from "./domain.fun"
-import { Profile, UserResponse, LoginUserBody, NewArticleBody, NewCommentBody, RegisterUserBody, UpdateArticleBody, UpdateUserBody } from "../../common/contract.fun"
+import { Profile, UserResponse, LoginUserBody, ArticleBody, NewCommentBody, RegisterUserBody, UpdateUserBody } from "../../common/contract.fun"
 import { AppError, Conflict, CryptoError, DatabaseError, Forbidden, InvalidCredentials, NotFound, Unauthorized, ValidationError } from "./errors.fun"
 
 // SQLite stores an absent bio or image as an empty string.
@@ -38,21 +38,6 @@ profileJson = (p: ProfileRecord) => ({
   profile: authorJson(p)
 })
 
-articleJson = (a: ArticleRecord) => ({
-  article: {
-    slug: a.slug
-    title: a.title
-    description: a.description
-    body: a.body
-    tagList: a.tagList
-    createdAt: a.createdAt
-    updatedAt: a.updatedAt
-    favorited: a.favorited
-    favoritesCount: a.favoritesCount
-    author: authorJson(a.author)
-  }
-})
-
 articleSummaryJson = (a: ArticleSummary) => ({
   slug: a.slug
   title: a.title
@@ -65,8 +50,12 @@ articleSummaryJson = (a: ArticleSummary) => ({
   author: authorJson(a.author)
 })
 
+articleJson = (a: ArticleRecord) => ({
+  article: { ...articleSummaryJson(a), body: a.body }
+})
+
 articleListJson = (articles: Array<ArticleSummary>, count: Number) => ({
-  articles: articles |> map((a) => articleSummaryJson(a))
+  articles: articles |> map(articleSummaryJson)
   articlesCount: count
 })
 
@@ -268,7 +257,7 @@ createArticleHandler =
   effect {
     request <- HttpServerRequest.HttpServerRequest
     user <- Auth.requireUser(bearerToken(request))
-    body <- HttpServerRequest.schemaBodyJson(NewArticleBody) |> mapError(invalidBody)
+    body <- HttpServerRequest.schemaBodyJson(ArticleBody) |> mapError(invalidBody)
     article <- Articles.create(user, body.article)
     => jsonResponse(articleJson(article), 201)
   }
@@ -289,7 +278,7 @@ updateArticleHandler =
     params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
     request <- HttpServerRequest.HttpServerRequest
     user <- Auth.requireUser(bearerToken(request))
-    body <- HttpServerRequest.schemaBodyJson(UpdateArticleBody) |> mapError(invalidBody)
+    body <- HttpServerRequest.schemaBodyJson(ArticleBody) |> mapError(invalidBody)
     article <- Articles.update(user, params.slug, body.article)
     => jsonResponse(articleJson(article), 200)
   }

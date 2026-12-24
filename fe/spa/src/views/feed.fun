@@ -103,7 +103,8 @@ bioBlock = (h: AppH, bio: Option<String>) =>
     | Some(text) when (text |> trim) #! "" => h.p(text)
     | _ => ""
 
-export ProfileView = (h: AppH, model: AppModel, profile: Profile, favoritesTab: Boolean) =>
+export ProfileView = (h: AppH, model: AppModel, profile: Profile) =>
+  favoritesTab = model.route._tag #= "Favorites"
   page = pageOfRoute(model.route)
   baseHref = (targetPage: Number): String =>
     match favoritesTab

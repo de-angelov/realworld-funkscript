@@ -18,7 +18,16 @@ test("feed decoding and out-of-order page responses", async (t) => {
     assert.equal(profile.bio._tag, bio === null ? "None" : "Some");
     assert.deepEqual(Schema.encodeSync(Profile)(profile), json);
   }
-  const { decodeComment } = await server.ssrLoadModule("/src/types.fun");
+  const { decodeArticle, decodeArticles, decodeComment } = await server.ssrLoadModule("/src/types.fun");
+  const summary = {
+    slug: "sample", title: "Sample", description: "desc", tagList: [],
+    createdAt: "today", updatedAt: "today", favorited: false, favoritesCount: 0,
+    author: { username: "sam", bio: null, image: null, following: false }
+  };
+  assert.equal(decodeArticles(JSON.stringify({ articles: [summary], articlesCount: 1 }))._tag, "Some");
+  const detail = (article) => decodeArticle(JSON.stringify({ article }));
+  assert.equal(detail(summary)._tag, "None");
+  assert.equal(detail({ ...summary, body: "text" })._tag, "Some");
   const comment = (id) => decodeComment(JSON.stringify({ comment: {
     id, body: "hello", createdAt: "today", updatedAt: "today",
     author: { username: "sam", bio: null, image: null, following: false }

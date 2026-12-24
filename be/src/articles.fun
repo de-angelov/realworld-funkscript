@@ -2,9 +2,9 @@
 import { UserId } from "../../common/ids.fun"
 import { Clock, Effect, Option } from "effect"
 import { Database, DatabaseLive } from "./database.fun"
-import { ArticleListResult, ArticleQuery, ArticleRecord, ArticleRow, ArticleSummary, ArticleSummaryRow, ProfileRecord, UserRow, requireNonBlank, slugify, validateNonBlank } from "./domain.fun"
-import { NewArticleFields, UpdateArticleFields } from "../../common/contract.fun"
-import { requireResource, AppError, DatabaseError, Forbidden, NotFound, ValidationError } from "./errors.fun"
+import { ArticleListResult, ArticleQuery, ArticleRecord, ArticleRow, ArticleSummary, ArticleSummaryRow, ProfileRecord, UserRow, requireNonBlank, slugify, updateRequiredText } from "./domain.fun"
+import { ArticleFields } from "../../common/contract.fun"
+import { requireResource, AppError, Forbidden, NotFound, ValidationError } from "./errors.fun"
 
 toAuthor = (username: String, bio: String, image: String, following: Number): ProfileRecord => ({
   username
@@ -18,12 +18,35 @@ normalizeTags = (tags: Array<String>) =>
   |> map((tag) => tag |> trim)
   |> filter((tag) => tag #! "")
 
+toSummary = (row: ArticleSummaryRow): ArticleSummary => ({
+  slug: row.slug
+  title: row.title
+  description: row.description
+  tagList: row.tagList
+  createdAt: row.createdAt
+  updatedAt: row.updatedAt
+  favorited: row.favorited #! 0
+  favoritesCount: row.favoritesCount
+  author: toAuthor(row.authorUsername, row.authorBio, row.authorImage, row.authorFollowing)
+})
+
+toRecord = (row: ArticleRow): ArticleRecord => ({
+  ...toSummary(row)
+  id: row.id
+  body: row.body
+})
+
+articlePage = (rows: Array<ArticleSummaryRow>, count: Number): ArticleListResult => ({
+  articles: rows |> map(toSummary)
+  articlesCount: count
+})
+
 export service Articles = {
   list: (viewerId: Option<UserId>, query: ArticleQuery) => Effect<ArticleListResult, AppError>
   feed: (viewerId: UserId, limit: Number, offset: Number) => Effect<ArticleListResult, AppError>
   get: (slug: String, viewerId: Option<UserId>) => Effect<ArticleRecord, AppError>
-  create: (author: UserRow, fields: NewArticleFields) => Effect<ArticleRecord, AppError>
-  update: (user: UserRow, slug: String, fields: UpdateArticleFields) => Effect<ArticleRecord, AppError>
+  create: (author: UserRow, fields: ArticleFields) => Effect<ArticleRecord, AppError>
+  update: (user: UserRow, slug: String, fields: ArticleFields) => Effect<ArticleRecord, AppError>
   remove: (user: UserRow, slug: String) => Effect<Void, AppError>
   favorite: (userId: UserId, slug: String) => Effect<ArticleRecord, AppError>
   unfavorite: (userId: UserId, slug: String) => Effect<ArticleRecord, AppError>
@@ -35,47 +58,11 @@ export ArticlesLive =
     effect {
       database <- Database
 
-      toScore = (row: ArticleSummaryRow) =>
-        effect {
-          tags <- database.tagsForArticle(row.id)
-          record: ArticleSummary = {
-            slug: row.slug
-            title: row.title
-            description: row.description
-            tagList: tags
-            createdAt: row.createdAt
-            updatedAt: row.updatedAt
-            favorited: row.favorited #! 0
-            favoritesCount: row.favoritesCount
-            author: toAuthor(row.authorUsername, row.authorBio, row.authorImage, row.authorFollowing)
-          }
-          => record
-        }
-
-      toRecord = (row: ArticleRow) =>
-        effect {
-          tags <- database.tagsForArticle(row.id)
-          record: ArticleRecord = {
-            id: row.id
-            slug: row.slug
-            title: row.title
-            description: row.description
-            body: row.body
-            tagList: tags
-            createdAt: row.createdAt
-            updatedAt: row.updatedAt
-            favorited: row.favorited #! 0
-            favoritesCount: row.favoritesCount
-            author: toAuthor(row.authorUsername, row.authorBio, row.authorImage, row.authorFollowing)
-          }
-          => record
-        }
-
       loadArticle = (slug: String, viewerId: Option<UserId>) =>
         effect {
           found <- database.findArticleBySlug(slug, viewerId)
           row <- found |> requireResource("article")
-          => record <- toRecord(row)
+          => toRecord(row)
         }
 
       requireOwned = (user: UserRow, slug: String) =>
@@ -107,40 +94,30 @@ export ArticlesLive =
           effect {
             rows <- database.listArticles(viewerId, query)
             count <- database.countArticles(query)
-            articles <- Effect.forEach(rows, toScore)
-            result: ArticleListResult = { articles, articlesCount: count }
-            => result
+            => articlePage(rows, count)
           }
 
         feed: (viewerId, limit, offset) =>
           effect {
             rows <- database.listFeedArticles(viewerId, limit, offset)
             count <- database.countFeedArticles(viewerId)
-            articles <- Effect.forEach(rows, toScore)
-            result: ArticleListResult = { articles, articlesCount: count }
-            => result
+            => articlePage(rows, count)
           }
 
         get: (slug, viewerId) => loadArticle(slug, viewerId)
 
         create: (author, fields) =>
           effect {
-            titleField: JSNullish<String> = fields.title
-            descriptionField: JSNullish<String> = fields.description
-            bodyField: JSNullish<String> = fields.body
-            tagListField: JSNullish<Array<String>> = fields.tagList
-
-            title <- requireNonBlank(titleField, "title")
-            description <- requireNonBlank(descriptionField, "description")
-            body <- requireNonBlank(bodyField, "body")
-            tags <- match tagListField
+            title <- requireNonBlank(fields.title, "title")
+            description <- requireNonBlank(fields.description, "description")
+            body <- requireNonBlank(fields.body, "body")
+            tags <- match fields.tagList
               | Success(values) => Effect.sync(() => normalizeTags(values))
               | Failure(Null) => Effect.fail(ValidationError({ field: "tagList", message: "is invalid" }))
               | Failure(Undefined) => Effect.succeed([])
 
             slug <- uniqueSlug(title)
-            articleId <- database.insertArticle(slug, title, description, body, author.id)
-            _ <- database.replaceArticleTags(articleId, tags)
+            _ <- database.insertArticle({ slug, title, description, body, authorId: author.id }, tags)
             => record <- loadArticle(slug, Option.some(author.id))
           }
 
@@ -149,38 +126,15 @@ export ArticlesLive =
             owned <- requireOwned(user, slug)
             existing <- loadArticle(slug, Option.some(user.id))
 
-            titleField: JSNullish<String> = fields.title
-            descriptionField: JSNullish<String> = fields.description
-            bodyField: JSNullish<String> = fields.body
-            tagListField: JSNullish<Array<String>> = fields.tagList
-
-            title <- match titleField
-              | Failure(Undefined) => Effect.succeed(existing.title)
-              | Failure(Null) => Effect.fail(ValidationError({ field: "title", message: "can't be blank" }))
-              | Success(text) => validateNonBlank(text, "title")
-
-            description <- match descriptionField
-              | Failure(Undefined) => Effect.succeed(existing.description)
-              | Failure(Null) => Effect.fail(ValidationError({
-                field: "description"
-                message: "can't be blank"
-              }))
-              | Success(text) => validateNonBlank(text, "description")
-
-            body <- match bodyField
-              | Failure(Undefined) => Effect.succeed(existing.body)
-              | Failure(Null) => Effect.fail(ValidationError({ field: "body", message: "can't be blank" }))
-              | Success(text) => validateNonBlank(text, "body")
-
-            nextTags <- match tagListField
+            title <- updateRequiredText(fields.title, existing.title, "title")
+            description <- updateRequiredText(fields.description, existing.description, "description")
+            body <- updateRequiredText(fields.body, existing.body, "body")
+            nextTags <- match fields.tagList
               | Failure(Undefined) => Effect.succeed(Option.none())
               | Failure(Null) => Effect.fail(ValidationError({ field: "tagList", message: "is invalid" }))
               | Success(values) => Effect.succeed(Option.some(normalizeTags(values)))
 
-            _ <- database.updateArticle(owned.id, existing.slug, title, description, body)
-            _ <- match nextTags
-              | None => Effect.void
-              | Some(tags) => database.replaceArticleTags(owned.id, tags)
+            _ <- database.updateArticle({ id: owned.id, slug: existing.slug, title, description, body }, nextTags)
             => record <- loadArticle(existing.slug, Option.some(user.id))
           }
 

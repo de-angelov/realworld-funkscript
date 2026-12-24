@@ -2,9 +2,8 @@ import { AddedEditorTag, EditorEvent, EditorFieldChanged, Ignored, RemovedEditor
 import { AppModel } from "../model.fun"
 import { AppH, ErrorBanner } from "./shared.fun"
 
-export EditorView = (h: AppH, model: AppModel, editing: Boolean) =>
-  heading = match editing | true => "Edit Article" | false => "New Article"
-  => h.div.class("editor-page").children(
+export EditorView = (h: AppH, model: AppModel) =>
+  h.div.class("editor-page").children(
     h.div.class("container page").children(
       h.div.class("row").children(
         h.div.class("col-md-10 offset-md-1 col-xs-12").children(

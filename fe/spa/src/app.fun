@@ -40,7 +40,6 @@ handleChangedRoute = (step: AppUpdate, route: AppRoute) =>
       | { _tag: "Editor" } => step.set({
         ...base
         pageState: Ready
-        editorSlug: ""
         editorTitle: ""
         editorDescription: ""
         editorBody: ""

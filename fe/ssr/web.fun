@@ -162,12 +162,11 @@ homeHandler =
           effect {
             page = clampPage(query.page)
             offset = (page - 1) * 10
-            articles <- Articles
             result <- match viewer
               | Some(account) when wantFollowing =>
-                  articles.feed(account.id, 10, offset)
+                  Articles.feed(account.id, 10, offset)
               | _ =>
-                  articles.list(viewerIdOf(viewer), {
+                  Articles.list(viewerIdOf(viewer), {
                     tag: ""
                     author: ""
                     favorited: ""
@@ -180,7 +179,7 @@ homeHandler =
             basePath = match activeFeed
               | "following" => "/?feed=following"
               | _ => ""
-            tags <- articles.tags()
+            tags <- Articles.tags()
             => htmlResponse(homePage(viewer, result, tags, activeFeed, "", page, basePath))
           }
   }
@@ -403,11 +402,10 @@ favoriteToggleHandler =
       | Some(user) =>
           effect {
             form <- HttpServerRequest.schemaBodyUrlParams(ReturnForm) |> mapError(invalidForm)
-            articles <- Articles
-            current <- articles.get(params.slug, Option.some(user.id))
+            current <- Articles.get(params.slug, Option.some(user.id))
             _ <- match current.favorited
-              | true => articles.unfavorite(user.id, params.slug)
-              | false => articles.favorite(user.id, params.slug)
+              | true => Articles.unfavorite(user.id, params.slug)
+              | false => Articles.favorite(user.id, params.slug)
             => redirectTo(safeReturnTo(form.returnTo, "/article/{params.slug}"))
           }
   }
@@ -500,11 +498,10 @@ followToggleHandler =
       | Some(user) =>
           effect {
             form <- HttpServerRequest.schemaBodyUrlParams(ReturnForm) |> mapError(invalidForm)
-            profiles <- Profiles
-            profile <- profiles.get(params.username, Option.some(user.id))
+            profile <- Profiles.get(params.username, Option.some(user.id))
             _ <- match profile.following
-              | true => profiles.unfollow(params.username, user.id)
-              | false => profiles.follow(params.username, user.id)
+              | true => Profiles.unfollow(params.username, user.id)
+              | false => Profiles.follow(params.username, user.id)
             => redirectTo(safeReturnTo(form.returnTo, "/profile/{params.username}"))
           }
   }

@@ -4,12 +4,18 @@ import { SecureRandom } from "effect/crypto"
 import { Base64Url } from "effect/encoding"
 import { NodeCrypto } from "@effect/platform-node"
 import { Database, DatabaseLive } from "./database.fun"
-import { AuthSession, UserRow, validateEmailText, validateNonBlank, validatePasswordText, requireEmail, requireNonBlank, requirePassword, requirePresent } from "./domain.fun"
+import { AuthSession, UserRow, validateEmailText, updateRequiredText, validatePasswordText, requireEmail, requireNonBlank, requirePassword, requirePresent } from "./domain.fun"
 import { LoginUserFields, RegisterUserFields, UpdateUserFields } from "../../common/contract.fun"
 import { AppError, Conflict, InvalidCredentials, Unauthorized, ValidationError } from "./errors.fun"
 import { PasswordHasher, PasswordHasherLive } from "./password.fun"
 
 invalidCredentials = () => Effect.fail(InvalidCredentials({ message: "invalid" }))
+
+updateProfileText = (value: JSNullish<String>, current: String): String =>
+  match value
+    | Failure(Undefined) => current
+    | Failure(Null) => ""
+    | Success(text) => text |> trim
 
 export service Auth = {
   register: (fields: RegisterUserFields) => Effect<AuthSession, AppError>
@@ -81,9 +87,7 @@ export AuthLive =
             email <- requireEmail(fields.email, "email")
             password <- requirePresent(fields.password, "password")
             found <- database.findUserByEmail(email)
-            user <- match found
-              | None => invalidCredentials()
-              | Some(row) => Effect.succeed(row)
+            user <- Effect.fromOption(found, () => InvalidCredentials({ message: "invalid" }))
             valid <- passwords.verify(password, user.passwordHash)
             => session <- match valid
               | true => createSession(user)
@@ -91,15 +95,11 @@ export AuthLive =
           }
 
         requireUser: (token) =>
-          match token
-            | None => Effect.fail(Unauthorized({ message: "is missing" }))
-            | Some(value) =>
-                effect {
-                  found <- database.findUserByToken(value)
-                  => user <- match found
-                    | None => Effect.fail(Unauthorized({ message: "invalid" }))
-                    | Some(row) => Effect.succeed(row)
-                }
+          effect {
+            value <- Effect.fromOption(token, () => Unauthorized({ message: "is missing" }))
+            found <- database.findUserByToken(value)
+            => user <- Effect.fromOption(found, () => Unauthorized({ message: "invalid" }))
+          }
 
         optionalUser: (token) =>
           match token
@@ -108,26 +108,13 @@ export AuthLive =
 
         updateUser: (user, fields) =>
           effect {
-            usernameField: JSNullish<String> = fields.username
-            emailField: JSNullish<String> = fields.email
-            passwordField: JSNullish<String> = fields.password
-            bioField: JSNullish<String> = fields.bio
-            imageField: JSNullish<String> = fields.image
-
-            username <- match usernameField
-              | Failure(Undefined) => Effect.succeed(user.username)
-              | Failure(Null) => Effect.fail(ValidationError({
-                field: "username"
-                message: "can't be blank"
-              }))
-              | Success(text) => validateNonBlank(text, "username")
-
-            email <- match emailField
+            username <- updateRequiredText(fields.username, user.username, "username")
+            email <- match fields.email
               | Failure(Undefined) => Effect.succeed(user.email)
               | Failure(Null) => Effect.fail(ValidationError({ field: "email", message: "can't be blank" }))
               | Success(text) => validateEmailText(text, "email")
 
-            passwordHash <- match passwordField
+            passwordHash <- match fields.password
               | Failure(Undefined) => Effect.succeed(user.passwordHash)
               | Failure(Null) => Effect.fail(ValidationError({
                 field: "password"
@@ -139,15 +126,8 @@ export AuthLive =
                     => hash <- passwords.hash(password)
                   }
 
-            bio <- match bioField
-              | Failure(Undefined) => Effect.succeed(user.bio)
-              | Failure(Null) => Effect.succeed("")
-              | Success(text) => Effect.succeed(text |> trim)
-
-            image <- match imageField
-              | Failure(Undefined) => Effect.succeed(user.image)
-              | Failure(Null) => Effect.succeed("")
-              | Success(text) => Effect.succeed(text |> trim)
+            bio = updateProfileText(fields.bio, user.bio)
+            image = updateProfileText(fields.image, user.image)
 
             emailOwner <- database.findUserByEmail(email)
             _ <- match emailOwner

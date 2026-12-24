@@ -55,19 +55,14 @@ ToggleFollow = Command.make("ToggleFollow", { args: ToggleFollowArgs }, (args) =
 
 updateProfileFields = (profile: Profile, updated: Profile): Profile =>
   match profile.username #= updated.username
-    | true => {
-      username: updated.username
-      bio: updated.bio
-      image: updated.image
-      following: updated.following
-    }
+    | true => updated
     | false => profile
 
 updateArticleAuthor = (article: Article, updated: Profile): Article =>
   match article.author.username #= updated.username
     | true => {
       ...article
-      author: updateProfileFields(article.author, updated)
+      author: updated
     }
     | false => article
 

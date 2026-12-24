@@ -20,7 +20,7 @@ schema NewSession = {
   userId: UserId
 }
 
-schema NewArticle = {
+export schema NewArticle = {
   slug: String
   title: String
   description: String
@@ -28,7 +28,7 @@ schema NewArticle = {
   authorId: UserId
 }
 
-schema ArticleUpdate = {
+export schema ArticleUpdate = {
   id: ArticleId
   slug: String
   title: String
@@ -134,16 +134,14 @@ export service Database = {
   findUserByToken: (token: String) => Effect<Option<UserRow>, DatabaseError>
   deleteSession: (token: String) => Effect<Void, DatabaseError>
   slugExists: (slug: String) => Effect<Boolean, DatabaseError>
-  insertArticle: (slug: String, title: String, description: String, body: String, authorId: UserId) => Effect<ArticleId, DatabaseError>
-  replaceArticleTags: (articleId: ArticleId, tags: Array<String>) => Effect<Void, DatabaseError>
-  tagsForArticle: (articleId: ArticleId) => Effect<Array<String>, DatabaseError>
+  insertArticle: (article: NewArticle, tags: Array<String>) => Effect<ArticleId, DatabaseError>
   findArticleBySlug: (slug: String, viewerId: Option<UserId>) => Effect<Option<ArticleRow>, DatabaseError>
   findArticleOwnership: (slug: String) => Effect<Option<ArticleOwnership>, DatabaseError>
   listArticles: (viewerId: Option<UserId>, query: ArticleQuery) => Effect<Array<ArticleSummaryRow>, DatabaseError>
   countArticles: (query: ArticleQuery) => Effect<Number, DatabaseError>
   listFeedArticles: (viewerId: UserId, limit: Number, offset: Number) => Effect<Array<ArticleSummaryRow>, DatabaseError>
   countFeedArticles: (viewerId: UserId) => Effect<Number, DatabaseError>
-  updateArticle: (id: ArticleId, slug: String, title: String, description: String, body: String) => Effect<Void, DatabaseError>
+  updateArticle: (article: ArticleUpdate, tags: Option<Array<String>>) => Effect<Void, DatabaseError>
   deleteArticle: (id: ArticleId) => Effect<Void, DatabaseError>
   favoriteArticle: (userId: UserId, articleId: ArticleId) => Effect<Void, DatabaseError>
   unfavoriteArticle: (userId: UserId, articleId: ArticleId) => Effect<Void, DatabaseError>
@@ -363,16 +361,14 @@ export DatabaseLive =
       `
       })
 
-      selectTagsForArticle = SqlSchema.findAll({
-        Request: ArticleIdRequest
-        Result: TagRow
-        execute: (req) => sql`
-        SELECT t.name AS name
-        FROM article_tags at JOIN tags t ON t.id = at.tag_id
-        WHERE at.article_id = ${req.articleId}
-        ORDER BY at.rowid
-      `
-      })
+      // Aggregate inside the article query so tags cannot multiply paginated rows.
+      orderedTags = sql`(
+        SELECT json_group_array(name) FROM (
+          SELECT t.name AS name
+          FROM article_tags at JOIN tags t ON t.id = at.tag_id
+          WHERE at.article_id = a.id ORDER BY at.rowid
+        )
+      )`
 
       selectArticleBySlug = SqlSchema.findOneOption({
         Request: ArticleAndViewer
@@ -381,6 +377,7 @@ export DatabaseLive =
         SELECT a.id AS id, a.slug AS slug, a.title AS title, a.description AS description, a.body AS body,
                a.created_at AS createdAt, a.updated_at AS updatedAt,
                u.id AS authorId, u.username AS authorUsername, u.bio AS authorBio, u.image AS authorImage,
+               ${orderedTags} AS tagList,
                (SELECT COUNT(*) FROM favorites f WHERE f.article_id = a.id) AS favoritesCount,
                EXISTS(SELECT 1 FROM favorites fv WHERE fv.article_id = a.id AND fv.user_id = ${req.viewerId}) AS favorited,
                EXISTS(SELECT 1 FROM follows fo WHERE fo.follower_id = ${req.viewerId} AND fo.following_id = a.author_id) AS authorFollowing
@@ -403,6 +400,7 @@ export DatabaseLive =
         SELECT a.id AS id, a.slug AS slug, a.title AS title, a.description AS description,
                a.created_at AS createdAt, a.updated_at AS updatedAt,
                u.id AS authorId, u.username AS authorUsername, u.bio AS authorBio, u.image AS authorImage,
+               ${orderedTags} AS tagList,
                (SELECT COUNT(*) FROM favorites f WHERE f.article_id = a.id) AS favoritesCount,
                EXISTS(SELECT 1 FROM favorites fv WHERE fv.article_id = a.id AND fv.user_id = ${req.viewerId}) AS favorited,
                EXISTS(SELECT 1 FROM follows fo WHERE fo.follower_id = ${req.viewerId} AND fo.following_id = a.author_id) AS authorFollowing
@@ -434,6 +432,7 @@ export DatabaseLive =
         SELECT a.id AS id, a.slug AS slug, a.title AS title, a.description AS description,
                a.created_at AS createdAt, a.updated_at AS updatedAt,
                u.id AS authorId, u.username AS authorUsername, u.bio AS authorBio, u.image AS authorImage,
+               ${orderedTags} AS tagList,
                (SELECT COUNT(*) FROM favorites f WHERE f.article_id = a.id) AS favoritesCount,
                EXISTS(SELECT 1 FROM favorites fv WHERE fv.article_id = a.id AND fv.user_id = ${req.viewerId}) AS favorited,
                EXISTS(SELECT 1 FROM follows fo WHERE fo.follower_id = ${req.viewerId} AND fo.following_id = a.author_id) AS authorFollowing
@@ -564,6 +563,19 @@ export DatabaseLive =
         execute: (req) => sql`DELETE FROM comments WHERE id = ${req.id}`
       })
 
+      replaceTags = (articleId: ArticleId, tags: Array<String>) =>
+        effect {
+          _ <- deleteArticleTagsRow({ articleId })
+          _ <- Effect.forEach(tags, (name) =>
+            effect {
+              _ <- insertTagRow({ name })
+              _ <- linkTagRow({ articleId, name })
+              => Void
+            }
+          )
+          => Void
+        }
+
       => {
         findUserByEmail: (email) => selectUserByEmail(email) |> mapError(dbError)
         findUserByUsername: (username) => selectUserByUsername(username) |> mapError(dbError)
@@ -598,32 +610,12 @@ export DatabaseLive =
           selectSlug(slug)
           |> map(Option.isSome)
           |> mapError(dbError)
-        insertArticle: (slug, title, description, body, authorId) =>
-          insertArticleRow({
-            slug
-            title
-            description
-            body
-            authorId
+        insertArticle: (article, tags) =>
+          sql.withTransaction(effect {
+            row <- insertArticleRow(article)
+            _ <- replaceTags(row.id, tags)
+            => row.id
           })
-          |> map((row) => row.id)
-          |> mapError(dbError)
-        replaceArticleTags: (articleId, tags) =>
-          effect {
-            _ <- deleteArticleTagsRow({ articleId }) |> mapError(dbError)
-            _ <- Effect.forEach(tags, (name) =>
-              effect {
-                _ <- insertTagRow({ name }) |> mapError(dbError)
-                _ <- linkTagRow({ articleId, name }) |> mapError(dbError)
-                => Void
-              }
-            )
-            => Void
-          }
-
-        tagsForArticle: (articleId) =>
-          selectTagsForArticle({ articleId })
-          |> map((rows) => rows |> map((row) => row.name))
           |> mapError(dbError)
         findArticleBySlug: (slug, viewerId) =>
           selectArticleBySlug({ slug, viewerId: sqlViewerId(viewerId) }) |> mapError(dbError)
@@ -646,13 +638,13 @@ export DatabaseLive =
           selectFeedCount({ viewerId })
           |> map((row) => row.count)
           |> mapError(dbError)
-        updateArticle: (id, slug, title, description, body) =>
-          updateArticleRow({
-            id
-            slug
-            title
-            description
-            body
+        updateArticle: (article, tags) =>
+          sql.withTransaction(effect {
+            _ <- updateArticleRow(article)
+            _ <- match tags
+              | None => Effect.void
+              | Some(values) => replaceTags(article.id, values)
+            => Void
           })
           |> mapError(dbError)
         deleteArticle: (id) =>

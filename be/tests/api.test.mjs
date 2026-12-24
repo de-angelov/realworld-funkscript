@@ -1,6 +1,7 @@
 // Runs the RealWorld API conformance checks against the built server and a fresh SQLite DB.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,6 +30,15 @@ test('RealWorld API conformance', async () => {
   });
   try {
     await waitForServer();
+    // A real SQLite failure after an article write must roll back both tables.
+    const db = new DatabaseSync(join(dir, 'conduit.sqlite'));
+    try {
+      db.exec(`CREATE TRIGGER reject_test_tag BEFORE INSERT ON tags
+        WHEN NEW.name = 'reject-transaction-test'
+        BEGIN SELECT RAISE(ABORT, 'test tag rejected'); END;`);
+    } finally {
+      db.close();
+    }
     const failures = await runApiSpec(B);
     assert.deepEqual(failures, [], `API check failures:\n${failures.join('\n')}`);
   } finally {

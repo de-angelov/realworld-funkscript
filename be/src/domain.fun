@@ -22,6 +22,8 @@ export schema UserRow = {
 export viewerIdOf = (user: Option<UserRow>): Option<UserId> =>
   user |> map((account) => account.id)
 
+export schema StoredTags = Array<String> |> Schema.fromJsonString
+
 export schema ArticleRow = {
   id: ArticleId
   slug: String
@@ -34,6 +36,7 @@ export schema ArticleRow = {
   authorUsername: String
   authorBio: String
   authorImage: String
+  tagList: StoredTags
   favoritesCount: Number
   favorited: Number
   authorFollowing: Number
@@ -50,6 +53,7 @@ export schema ArticleSummaryRow = {
   authorUsername: String
   authorBio: String
   authorImage: String
+  tagList: StoredTags
   favoritesCount: Number
   favorited: Number
   authorFollowing: Number
@@ -191,15 +195,17 @@ export validateEmailText = (text: String, field: String): Effect<String, Validat
   }
 
 export validatePasswordText = (text: String, field: String): Effect<String, ValidationError> =>
-  effect {
-    => valid <- match
-      | text #= "" => Effect.fail(ValidationError({ field, message: "can't be blank" }))
-      | (text |> String.length) < 8 =>
-          Effect.fail(ValidationError({ field, message: "is too short" }))
-      | (text |> String.length) > 128 =>
-          Effect.fail(ValidationError({ field, message: "is too long" }))
-      | _ => Effect.succeed(text)
-  }
+  match
+    | text #= "" => Effect.fail(ValidationError({ field, message: "can't be blank" }))
+    | (text |> String.length) < 8 => Effect.fail(ValidationError({ field, message: "is too short" }))
+    | (text |> String.length) > 128 => Effect.fail(ValidationError({ field, message: "is too long" }))
+    | _ => Effect.succeed(text)
+
+export updateRequiredText = (value: JSNullish<String>, current: String, field: String) =>
+  match value
+    | Failure(Undefined) => Effect.succeed(current)
+    | Failure(Null) => Effect.fail(ValidationError({ field, message: "can't be blank" }))
+    | Success(text) => validateNonBlank(text, field)
 
 // Decode a required field from an optional/nullable JSON property.
 export requireNonBlank = (value: JSNullish<String>, field: String): Effect<String, ValidationError> =>

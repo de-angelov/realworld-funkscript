@@ -76,16 +76,12 @@ LoadedPage = (h: AppH, model: AppModel) =>
     | { _tag: "Login" } => LoginView(h, model)
     | { _tag: "Register" } => RegisterView(h, model)
     | { _tag: "Settings" } => SettingsView(h, model)
-    | { _tag: "Editor" } => EditorView(h, model, false)
-    | { _tag: "EditArticle" } => EditorView(h, model, true)
+    | { _tag: "Editor" } | { _tag: "EditArticle" } => EditorView(h, model)
     | { _tag: "Article" } => match model.article
         | Some(article) => ArticleView(h, model, article)
         | None => NotFoundView(h, model)
-    | { _tag: "Profile" } => match model.profile
-        | Some(profile) => ProfileView(h, model, profile, false)
-        | None => NotFoundView(h, model)
-    | { _tag: "Favorites" } => match model.profile
-        | Some(profile) => ProfileView(h, model, profile, true)
+    | { _tag: "Profile" } | { _tag: "Favorites" } => match model.profile
+        | Some(profile) => ProfileView(h, model, profile)
         | None => NotFoundView(h, model)
     | { _tag: "NotFound" } => NotFoundView(h, model)
 

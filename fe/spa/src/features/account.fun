@@ -1,6 +1,6 @@
 import { Option } from "effect"
 import { Command, Component } from "effect/ui"
-import { clearStoredToken, readStoredToken, request, storeToken, storeTokenIfPresent, toJson } from "../api.fun"
+import { ApiResult, clearStoredToken, readStoredToken, request, storeToken, storeTokenIfPresent, toJson } from "../api.fun"
 import { AccountEvent, AccountField, AccountMessage, AppMessage, AuthFailed, AuthSucceeded, CurrentUserFailed, CurrentUserLoaded, SettingsFailed, SettingsSucceeded } from "../messages.fun"
 import { AppModel, AppProps, AppUpdate, initialModel, Guest, SignedIn, Ready, Loading, tokenOf } from "../model.fun"
 import { loadCommandFor } from "../page-load.fun"
@@ -47,17 +47,17 @@ LoadCurrentUser = Command.make("LoadCurrentUser", { args: CurrentUserArgs }, (ar
   }
 )
 
-authResult = (ok: Boolean, status: Number, body: String): AccountMessage =>
-  match ok
-    | false => AuthFailed(errorMessage(status, body))
-    | true => match decodeUser(body)
+authResult = (result: ApiResult): AccountMessage =>
+  match result.ok
+    | false => AuthFailed(errorMessage(result.status, result.body))
+    | true => match decodeUser(result.body)
       | Some(user) => AuthSucceeded(user)
       | None => AuthFailed("Invalid response from server.")
 
 Login = Command.make("Login", { args: LoginArgs }, (args) =>
   effect {
     result <- request("POST", "/api/users/login", "", toJson({ user: { email: args.email, password: args.password } }))
-    => AccountEvent(authResult(result.ok, result.status, result.body))
+    => AccountEvent(authResult(result))
   }
 )
 
@@ -70,7 +70,7 @@ Register = Command.make("Register", { args: RegisterArgs }, (args) =>
         password: args.password
       }
     }))
-    => AccountEvent(authResult(result.ok, result.status, result.body))
+    => AccountEvent(authResult(result))
   }
 )
 

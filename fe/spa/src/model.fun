@@ -43,7 +43,6 @@ export schema AppModel = {
   settingsBio: String
   settingsImage: String
   settingsPassword: String
-  editorSlug: String
   editorTitle: String
   editorDescription: String
   editorBody: String
@@ -78,7 +77,6 @@ export initialModel = (route: AppRoute): AppModel => ({
   settingsBio: ""
   settingsImage: ""
   settingsPassword: ""
-  editorSlug: ""
   editorTitle: ""
   editorDescription: ""
   editorBody: ""

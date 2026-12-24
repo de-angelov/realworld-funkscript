@@ -23,6 +23,7 @@ export decodeProfile = (body: String): Option<Profile> =>
 export decodeArticle = (body: String): Option<Article> =>
   Schema.decodeUnknownOption(Schema.fromJsonString(ArticleResponse))(body)
   |> Option.map((decoded) => decoded.article)
+  |> Option.filter((article) => Option.isSome(article.body))
 
 export decodeArticles = Schema.decodeUnknownOption(Schema.fromJsonString(ArticleListResponse))
 

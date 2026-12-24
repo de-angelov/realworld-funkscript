@@ -2,14 +2,18 @@ import { Option } from "effect"
 import { Command } from "effect/ui"
 import { encodePart, request, toJson } from "../api.fun"
 import { ArticleFailed, ArticleSaved, EditorEvent, EditorField, EditorMessage } from "../messages.fun"
-import { AppModel, AppUpdate, Loading, tokenOf } from "../model.fun"
+import { AppModel, AppUpdate, Loading } from "../model.fun"
 import { articleCommand } from "../routes.fun"
 import { Article } from "../../../../common/contract.fun"
 import { decodeArticle, errorMessage } from "../types.fun"
 
+schema SaveTarget =
+  | CreateArticle
+  | EditArticle(slug: String)
+
 schema SaveArticleArgs = {
   token: String
-  slug: String
+  target: SaveTarget
   title: String
   description: String
   body: String
@@ -18,16 +22,10 @@ schema SaveArticleArgs = {
 
 SaveArticle = Command.make("SaveArticle", { args: SaveArticleArgs }, (args) =>
   effect {
-    slugPart = encodePart(args.slug)
-    path =
-      match args.slug #= ""
-        | true => "/api/articles"
-        | false => "/api/articles/{slugPart}"
-    method =
-      match args.slug #= ""
-        | true => "POST"
-        | false => "PUT"
-    result <- request(method, path, args.token, toJson({
+    endpoint = match args.target
+      | CreateArticle => { method: "POST", path: "/api/articles" }
+      | EditArticle(slug) => { method: "PUT", path: "/api/articles/{encodePart(slug)}" }
+    result <- request(endpoint.method, endpoint.path, args.token, toJson({
       article: {
         title: args.title
         description: args.description
@@ -56,17 +54,27 @@ addTags = (existing: Array<String>, raw: String): Array<String> =>
   extra = added |> filter((tag) => not (existing |> contains(tag)))
   => [...existing, ...extra]
 
-handleSubmittedArticle = (step: AppUpdate) =>
+submitArticle = (step: AppUpdate, token: String, target: SaveTarget) =>
   model = step.model
   command = SaveArticle.make({
-    token: tokenOf(model.auth)
-    slug: model.editorSlug
+    token
+    target
     title: model.editorTitle
     description: model.editorDescription
     body: model.editorBody
     tagList: addTags(model.editorTags, model.editorTagInput)
   })
   => step.evolve({ errors: [] }).run(command)
+
+handleSubmittedArticle = (step: AppUpdate) =>
+  route = step.model.route
+  => match step.model.auth
+    | CheckingSession => step.model
+    | Guest => step.model
+    | SignedIn(user) => match route
+      | { _tag: "Editor" } => submitArticle(step, user.token, CreateArticle)
+      | { _tag: "EditArticle" } => submitArticle(step, user.token, EditArticle(route.params.slug))
+      | _ => step.model
 
 handleArticleSaved = (step: AppUpdate, article: Article) =>
   model = step.model
@@ -91,7 +99,6 @@ handleRemovedEditorTag = (step: AppUpdate, tag: String) =>
 
 export fillEditor = (model: AppModel, article: Article): AppModel => ({
   ...model
-  editorSlug: article.slug
   editorTitle: article.title
   editorDescription: article.description
   editorBody: Option.getOrElse(article.body, () => "")

@@ -29,23 +29,14 @@ export schema UpdateUserFields = {
 
 export schema UpdateUserBody = { user: UpdateUserFields }
 
-export schema NewArticleFields = {
+export schema ArticleFields = {
   title?: JSNullish<String>
   description?: JSNullish<String>
   body?: JSNullish<String>
   tagList?: JSNullish<Array<String>>
 }
 
-export schema NewArticleBody = { article: NewArticleFields }
-
-export schema UpdateArticleFields = {
-  title?: JSNullish<String>
-  description?: JSNullish<String>
-  body?: JSNullish<String>
-  tagList?: JSNullish<Array<String>>
-}
-
-export schema UpdateArticleBody = { article: UpdateArticleFields }
+export schema ArticleBody = { article: ArticleFields }
 
 export schema NewCommentFields = {
   body?: JSNullish<String>
