@@ -1,5 +1,7 @@
+import { CommentId } from "../../../common/ids.fun"
 import { AppRoute } from "./routes.fun"
-import { Article, Comment, PageData, Profile, User } from "./types.fun"
+import { Article, Comment, Profile, User } from "../../../common/contract.fun"
+import { PageData } from "./types.fun"
 
 export schema AccountField = "loginEmail" | "loginPassword" | "registerUsername" | "registerEmail" | "registerPassword" | "settingsUsername" | "settingsEmail" | "settingsBio" | "settingsImage" | "settingsPassword"
 
@@ -30,10 +32,10 @@ export schema ArticleMessage =
   | CommentBodyChanged(body: String)
   | SubmittedComment
   | ClickedDeleteArticle(slug: String)
-  | ClickedDeleteComment(id: Number)
+  | ClickedDeleteComment(id: CommentId)
   | ArticleDeleted
   | CommentAdded(comment: Comment)
-  | CommentDeleted(id: Number)
+  | CommentDeleted(id: CommentId)
   | ArticleActionFailed(message: String)
 
 export schema SocialMessage =
@@ -45,8 +47,8 @@ export schema SocialMessage =
 
 export schema AppMessage =
   | ChangedRoute(route: AppRoute)
-  | PageLoaded(page: PageData)
-  | PageFailed(routeKey: String, message: String)
+  | PageLoaded(requestId: Number, page: PageData)
+  | PageFailed(requestId: Number, message: String)
   | AccountEvent(message: AccountMessage)
   | EditorEvent(message: EditorMessage)
   | ArticleEvent(message: ArticleMessage)

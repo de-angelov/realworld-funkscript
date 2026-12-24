@@ -1,8 +1,9 @@
 // Public profiles and follow relationships.
-import { Effect } from "effect"
+import { UserId } from "../../common/ids.fun"
+import { Effect, Option } from "effect"
 import { Database, DatabaseLive } from "./database.fun"
-import { UserId, ProfileRecord } from "./domain.fun"
-import { AppError, NotFound } from "./errors.fun"
+import { ProfileRecord } from "./domain.fun"
+import { requireResource, AppError } from "./errors.fun"
 
 fromRow = (username: String, bio: String, image: String, following: Number): ProfileRecord => ({
   username
@@ -12,7 +13,7 @@ fromRow = (username: String, bio: String, image: String, following: Number): Pro
 })
 
 export service Profiles = {
-  get: (username: String, viewerId: Number) => Effect<ProfileRecord, AppError>
+  get: (username: String, viewerId: Option<UserId>) => Effect<ProfileRecord, AppError>
   follow: (username: String, viewerId: UserId) => Effect<ProfileRecord, AppError>
   unfollow: (username: String, viewerId: UserId) => Effect<ProfileRecord, AppError>
 }
@@ -22,34 +23,26 @@ export ProfilesLive =
     effect {
       database <- Database
 
-      loadProfile = (username: String, viewerId: Number) =>
+      requireProfile = (username: String, viewerId: Option<UserId>) =>
         effect {
           found <- database.findProfileByUsername(username, viewerId)
-          => profile <- match found
-            | None => Effect.fail(NotFound({ resource: "profile" }))
-            | Some(row) => Effect.sync(() => fromRow(row.username, row.bio, row.image, row.following))
-        }
-
-      loadTargetId = (username: String, viewerId: UserId) =>
-        effect {
-          found <- database.findProfileByUsername(username, viewerId)
-          => target <- match found
-            | None => Effect.fail(NotFound({ resource: "profile" }))
-            | Some(row) => Effect.succeed(row)
+          => row <- found |> requireResource("profile")
         }
 
       => {
-        get: (username, viewerId) => loadProfile(username, viewerId)
+        get: (username, viewerId) =>
+          requireProfile(username, viewerId)
+          |> map((row) => fromRow(row.username, row.bio, row.image, row.following))
         follow: (username, viewerId) =>
           effect {
-            target <- loadTargetId(username, viewerId)
+            target <- requireProfile(username, Option.some(viewerId))
             _ <- database.followUser(viewerId, target.id)
             => fromRow(target.username, target.bio, target.image, 1)
           }
 
         unfollow: (username, viewerId) =>
           effect {
-            target <- loadTargetId(username, viewerId)
+            target <- requireProfile(username, Option.some(viewerId))
             _ <- database.unfollowUser(viewerId, target.id)
             => fromRow(target.username, target.bio, target.image, 0)
           }

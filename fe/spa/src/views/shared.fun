@@ -3,7 +3,7 @@ import { Html } from "effect/ui/html"
 import { AppMessage, ClickedFavorite, ClickedFollow, SocialEvent } from "../messages.fun"
 import { AppModel } from "../model.fun"
 import { AppRoute, profileHref, tagHref } from "../routes.fun"
-import { Article } from "../types.fun"
+import { Article } from "../../../../common/contract.fun"
 
 export schema AppH = Html.H<AppMessage>
 

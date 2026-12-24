@@ -3,7 +3,7 @@ import { Option } from "effect"
 import { Component } from "effect/ui"
 import { AppMessage } from "./messages.fun"
 import { AppRoute } from "./routes.fun"
-import { Article, Comment, Profile, User } from "./types.fun"
+import { Article, Comment, Profile, User } from "../../../common/contract.fun"
 
 export schema AuthState =
   | CheckingSession
@@ -24,6 +24,7 @@ export tokenOf = (auth: AuthState): String =>
 export schema AppModel = {
   route: AppRoute
   auth: AuthState
+  requestId: Number
   pageState: PageState
   errors: Array<String>
   articles: Array<Article>
@@ -58,6 +59,7 @@ export schema AppProps = {
 export initialModel = (route: AppRoute): AppModel => ({
   route
   auth: CheckingSession
+  requestId: 0
   pageState: Loading
   errors: []
   articles: []

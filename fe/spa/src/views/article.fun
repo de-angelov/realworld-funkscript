@@ -2,7 +2,7 @@ import { Option } from "effect"
 import { ArticleEvent, ClickedDeleteArticle, ClickedDeleteComment, CommentBodyChanged, SubmittedComment } from "../messages.fun"
 import { AppModel } from "../model.fun"
 import { AppRoute, profileHref } from "../routes.fun"
-import { Article, Comment } from "../types.fun"
+import { Article, Comment } from "../../../../common/contract.fun"
 import { AppH, ErrorBanner, FavoriteButton, FollowButton, avatarSrc } from "./shared.fun"
 
 ArticleAuthorActions = (h: AppH, model: AppModel, article: Article) =>

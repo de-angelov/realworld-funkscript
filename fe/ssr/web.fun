@@ -5,7 +5,7 @@ import { Auth } from "../../be/src/auth.fun"
 import { Articles } from "../../be/src/articles.fun"
 import { Comments } from "../../be/src/comments.fun"
 import { Profiles } from "../../be/src/profiles.fun"
-import { UserRow, commentIdOf } from "../../be/src/domain.fun"
+import { UserRow, commentIdOf, viewerIdOf } from "../../be/src/domain.fun"
 import { UpdateUserFields } from "../../common/contract.fun"
 import {
   AppError,
@@ -103,11 +103,6 @@ invalidParams = () => ValidationError({ field: "params", message: "Invalid reque
 
 cookieToken = (request: HttpServerRequest.HttpServerRequest): Option<String> =>
   Schema.decodeUnknownOption(Schema.NonEmptyString)(request.cookies.conduit_token)
-
-viewerIdOf = (user: Option<UserRow>) =>
-  match user
-    | Some(account) => account.id
-    | None => 0
 
 parseIntParam = (value: String, fallback: Number) =>
   decoded = Schema.decodeUnknownOption(Schema.NumberFromString.check(Schema.isInt()))(value)
@@ -312,7 +307,7 @@ editEditorHandler =
     => response <- match viewer
       | Some(user) =>
           effect {
-            article <- Articles.get(params.slug, user.id)
+            article <- Articles.get(params.slug, Option.some(user.id))
             page <- match article.author.username #= user.username
               | true => Effect.sync(() => editorPage(user, Option.some(article), []))
               | false => Effect.fail(Forbidden({ resource: "article" }))
@@ -366,7 +361,7 @@ updateArticleSubmit =
           |> catch
             | ValidationError(cause) =>
                 effect {
-                  existing <- Articles.get(params.slug, user.id)
+                  existing <- Articles.get(params.slug, Option.some(user.id))
                   => htmlStatus(editorPage(user, Option.some(existing), [cause.message]), 422)
                 }
   }
@@ -409,7 +404,7 @@ favoriteToggleHandler =
           effect {
             form <- HttpServerRequest.schemaBodyUrlParams(ReturnForm) |> mapError(invalidForm)
             articles <- Articles
-            current <- articles.get(params.slug, user.id)
+            current <- articles.get(params.slug, Option.some(user.id))
             _ <- match current.favorited
               | true => articles.unfavorite(user.id, params.slug)
               | false => articles.favorite(user.id, params.slug)
@@ -506,7 +501,7 @@ followToggleHandler =
           effect {
             form <- HttpServerRequest.schemaBodyUrlParams(ReturnForm) |> mapError(invalidForm)
             profiles <- Profiles
-            profile <- profiles.get(params.username, user.id)
+            profile <- profiles.get(params.username, Option.some(user.id))
             _ <- match profile.following
               | true => profiles.unfollow(params.username, user.id)
               | false => profiles.follow(params.username, user.id)

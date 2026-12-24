@@ -11,7 +11,7 @@
     "verify": "npm run check && npm run build && npm run spa:typecheck && npm run spa:build",
     "dev": "npm run build && npm start",
     "start": "node js-dist/be/src/main.js",
-    "test": "npm run build && node --test be/tests/*.test.mjs",
+    "test": "npm run build && node --test be/tests/*.test.mjs fe/spa/tests/*.test.mjs",
     "spa:dev": "vite --config fe/spa/vite.config.ts",
     "spa:build": "vite build --config fe/spa/vite.config.ts",
     "spa:typecheck": "funkscript check fe/spa/src --idiomatic",
@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
-    "funkscript": "0.2.37",
+    "funkscript": "0.2.38",
     "typescript": "^5.9.3",
     "vite": "^7.3.8"
   },

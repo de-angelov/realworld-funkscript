@@ -1,11 +1,8 @@
 // Domain records and boundary schemas for the Conduit API.
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { NotFound, ValidationError } from "./errors.fun"
+import { ArticleId, CommentId, UserId } from "../../common/ids.fun"
 
-export schema PositiveId = Int |> Schema.check(Schema.isGreaterThan(0))
-export schema UserId = PositiveId |> Schema.brand("UserId")
-export schema ArticleId = PositiveId |> Schema.brand("ArticleId")
-export schema CommentId = PositiveId |> Schema.brand("CommentId")
 export schema RequiredText = String |> Schema.check(Schema.isMinLength(1))
 
 export commentIdOf = (raw: String) =>
@@ -22,14 +19,8 @@ export schema UserRow = {
   image: String
 }
 
-export schema ArticleFilter = {
-  viewerId: Number
-  tag: String
-  author: String
-  favorited: String
-  limit: Number
-  offset: Number
-}
+export viewerIdOf = (user: Option<UserRow>): Option<UserId> =>
+  user |> map((account) => account.id)
 
 export schema ArticleRow = {
   id: ArticleId
@@ -107,7 +98,7 @@ export schema ArticleSummary = {
 
 export schema CommentAndViewer = {
   id: CommentId
-  viewerId: Number
+  viewerId: UserId
 }
 
 export schema ArticleQuery = {

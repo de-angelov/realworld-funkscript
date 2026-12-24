@@ -5,30 +5,34 @@ import { Auth } from "./auth.fun"
 import { Articles } from "./articles.fun"
 import { Comments } from "./comments.fun"
 import { Profiles } from "./profiles.fun"
-import { ArticleQuery, ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow, commentIdOf } from "./domain.fun"
-import { LoginUserBody, NewArticleBody, NewCommentBody, RegisterUserBody, UpdateArticleBody, UpdateUserBody } from "../../common/contract.fun"
+import { ArticleQuery, ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow, commentIdOf, viewerIdOf } from "./domain.fun"
+import { Profile, UserResponse, LoginUserBody, NewArticleBody, NewCommentBody, RegisterUserBody, UpdateArticleBody, UpdateUserBody } from "../../common/contract.fun"
 import { AppError, Conflict, CryptoError, DatabaseError, Forbidden, InvalidCredentials, NotFound, Unauthorized, ValidationError } from "./errors.fun"
 
-// JSON serialization boundary: RealWorld represents absent bio/image as null.
-nullIfEmpty = (value: String): Unknown =>
-  ts { value === "" ? null : value }
+// SQLite stores an absent bio or image as an empty string.
+storedText = (value: String): Option<String> =>
+  match value
+    | "" => Option.none()
+    | text => Option.some(text)
 
-authorJson = (author: ProfileRecord) => ({
-  username: author.username
-  bio: nullIfEmpty(author.bio)
-  image: nullIfEmpty(author.image)
-  following: author.following
-})
+authorJson = (author: ProfileRecord) =>
+  Schema.encodeSync(Profile)({
+    username: author.username
+    bio: storedText(author.bio)
+    image: storedText(author.image)
+    following: author.following
+  })
 
-userJson = (user: UserRow, token: String) => ({
-  user: {
-    email: user.email
-    token
-    username: user.username
-    bio: nullIfEmpty(user.bio)
-    image: nullIfEmpty(user.image)
-  }
-})
+userJson = (user: UserRow, token: String) =>
+  Schema.encodeSync(UserResponse)({
+    user: {
+      email: user.email
+      token
+      username: user.username
+      bio: storedText(user.bio)
+      image: storedText(user.image)
+    }
+  })
 
 profileJson = (p: ProfileRecord) => ({
   profile: authorJson(p)
@@ -141,11 +145,6 @@ bearerToken = (request: HttpServerRequest.HttpServerRequest): Option<String> =>
     | Success(header) when header |> startsWith("Token ") =>
         Option.some(header |> slice(6) |> trim)
     | _ => Option.none()
-
-viewerIdOf = (user: Option<UserRow>) =>
-  match user
-    | Some(account) => account.id
-    | None => 0
 
 parseIntParam = (value: String, fallback: Number) =>
   decoded = Schema.decodeUnknownOption(Schema.NumberFromString.check(Schema.isInt()))(value)

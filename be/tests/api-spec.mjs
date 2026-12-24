@@ -104,6 +104,10 @@ const rB = await api('/api/articles', { method: 'POST', headers: H, body: JSON.s
 check(rA.status === 201 && rB.status === 201 && rA.json.article.slug !== rB.json.article.slug, 'dup title unique slug', [rA.json, rB.json]);
 
 // favorites
+for (const method of ['POST', 'DELETE']) {
+  r = await api(`/api/articles/unknown-slug-${uid}/favorite`, { method, headers: H });
+  check(r.status === 404 && r.json?.errors?.article?.[0] === 'not found', `${method} favorite unknown article`, r);
+}
 r = await api(`/api/articles/${slug}/favorite`, { method: 'POST', headers: H });
 check(r.status === 200 && r.json.article.favorited === true && r.json.article.favoritesCount === 1, 'favorite', r);
 r = await api(`/api/articles?favorited=u_${uid}_upd`);

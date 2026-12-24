@@ -4,7 +4,8 @@ import { encodePart, request, toJson } from "../api.fun"
 import { ArticleFailed, ArticleSaved, EditorEvent, EditorField, EditorMessage } from "../messages.fun"
 import { AppModel, AppUpdate, Loading, tokenOf } from "../model.fun"
 import { articleCommand } from "../routes.fun"
-import { Article, decodeArticle, errorMessage } from "../types.fun"
+import { Article } from "../../../../common/contract.fun"
+import { decodeArticle, errorMessage } from "../types.fun"
 
 schema SaveArticleArgs = {
   token: String

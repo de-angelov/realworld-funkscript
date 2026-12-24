@@ -6,14 +6,14 @@ import { updateArticle } from "./features/article.fun"
 import { fillEditor, updateEditor } from "./features/editor.fun"
 import { updateSocial } from "./features/social.fun"
 import { AppMessage, ChangedRoute } from "./messages.fun"
-import { AppModel, AppProps, AppUpdate, Loading, Ready, LoadError, tokenOf } from "./model.fun"
+import { AppModel, AppProps, AppUpdate, Loading, Ready, LoadError } from "./model.fun"
 import { loadCommandFor } from "./page-load.fun"
-import { AppRoute, loginCommand, requiresAuth, routeKeyOf } from "./routes.fun"
+import { AppRoute, loginCommand, requiresAuth } from "./routes.fun"
 import { PageData } from "./types.fun"
 import { Navbar, PageContent } from "./views.fun"
 
-handleRouteCommand = (step: AppUpdate, route: AppRoute, base: AppModel) =>
-  match loadCommandFor(route, tokenOf(step.model.auth))
+handleRouteCommand = (step: AppUpdate, base: AppModel) =>
+  match loadCommandFor(base)
     | None => step.set({ ...base, pageState: Ready })
     | Some(command) => step.set(base).run(command)
 
@@ -22,6 +22,10 @@ handleChangedRoute = (step: AppUpdate, route: AppRoute) =>
   base: AppModel = {
     ...model
     route
+    requestId: model.requestId + 1
+    articles: []
+    articlesCount: 0
+    tags: []
     errors: []
     pageState: Loading
     article: Option.none()
@@ -43,45 +47,24 @@ handleChangedRoute = (step: AppUpdate, route: AppRoute) =>
         editorTagInput: ""
         editorTags: []
       })
-      | _ => handleRouteCommand(step, route, base)
-    | Guest => handleRouteCommand(step, route, base)
+      | _ => handleRouteCommand(step, base)
+    | Guest => handleRouteCommand(step, base)
 
-handlePageLoaded = (step: AppUpdate, page: PageData) =>
-  model = step.model
-  valid = page.routeKey #= routeKeyOf(model.route)
-  => match valid
-    | false => model
-    | true =>
-        base = {
-          ...model
-          pageState: Ready
-          errors: []
-          articles: page.articles
-          articlesCount: page.articlesCount
-          tags: page.tags
-          article: page.article
-          comments: page.comments
-          profile: page.profile
-        }
-        match page.article
-          | Some(article) when model.route._tag #= "EditArticle" => step.set(fillEditor(base, article))
-          | _ => step.set(base)
+applyPage = (model: AppModel, page: PageData): AppModel =>
+  base: AppModel = { ...model, pageState: Ready, errors: [] }
+  => match page
+    | FeedData(list, tags) => { ...base, ...list, tags }
+    | ProfileData(profile, list) => { ...base, ...list, profile: Option.some(profile) }
+    | ArticleData(article, comments) => { ...base, article: Option.some(article), comments }
+    | EditorData(article) => fillEditor({ ...base, article: Option.some(article) }, article)
 
-handlePageFailed = (step: AppUpdate, routeKey: String, message: String) =>
-  model = step.model
-  valid = routeKey #= routeKeyOf(model.route)
-  => match valid
-    | false => model
-    | true => step.set({
-      ...model
-      pageState: LoadError(message)
-    })
-
-updateApp = (step: AppUpdate, message: AppMessage) =>
+export updateApp = (step: AppUpdate, message: AppMessage) =>
   match message
     | ChangedRoute(route) => handleChangedRoute(step, route)
-    | PageLoaded(page) => handlePageLoaded(step, page)
-    | PageFailed(routeKey, failure) => handlePageFailed(step, routeKey, failure)
+    | PageLoaded(id, page) when id #= step.model.requestId => step.set(applyPage(step.model, page))
+    | PageLoaded(_, _) => step.model
+    | PageFailed(id, failure) when id #= step.model.requestId => step.evolve({ pageState: LoadError(failure) })
+    | PageFailed(_, _) => step.model
     | AccountEvent(message) => updateAccount(step, message)
     | EditorEvent(message) => updateEditor(step, message)
     | ArticleEvent(message) => updateArticle(step, message)

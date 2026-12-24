@@ -4,7 +4,8 @@ import { encodePart, request } from "../api.fun"
 import { FavoriteUpdated, FollowUpdated, SocialActionFailed, SocialEvent, SocialMessage } from "../messages.fun"
 import { AppModel, AppUpdate } from "../model.fun"
 import { loginCommand } from "../routes.fun"
-import { Article, Profile, decodeArticle, decodeProfile, errorMessage } from "../types.fun"
+import { Article, Profile } from "../../../../common/contract.fun"
+import { decodeArticle, decodeProfile, errorMessage } from "../types.fun"
 
 schema ToggleFavoriteArgs = {
   token: String

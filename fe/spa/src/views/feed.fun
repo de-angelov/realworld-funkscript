@@ -1,6 +1,6 @@
 import { AppModel } from "../model.fun"
 import { favoritesHref, homeHref, isFollowingFeed, pageOfRoute, profileHref, tagHref } from "../routes.fun"
-import { Profile } from "../types.fun"
+import { Profile } from "../../../../common/contract.fun"
 import { AppH, ArticleFeed, ErrorBanner, FollowButton, Pagination, avatarSrc } from "./shared.fun"
 
 feedName = (following: Boolean): String =>

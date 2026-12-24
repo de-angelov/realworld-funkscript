@@ -1,9 +1,11 @@
+import { CommentId } from "../../../../common/ids.fun"
 import { Command } from "effect/ui"
 import { encodePart, request, toJson } from "../api.fun"
 import { ArticleActionFailed, ArticleDeleted, ArticleEvent, ArticleMessage, CommentAdded, CommentDeleted } from "../messages.fun"
 import { AppUpdate, tokenOf } from "../model.fun"
 import { homeCommand } from "../routes.fun"
-import { Comment, decodeComment, errorMessage } from "../types.fun"
+import { Comment } from "../../../../common/contract.fun"
+import { decodeComment, errorMessage } from "../types.fun"
 
 schema DeleteArticleArgs = {
   token: String
@@ -19,7 +21,7 @@ schema AddCommentArgs = {
 schema DeleteCommentArgs = {
   token: String
   slug: String
-  id: Number
+  id: CommentId
 }
 
 DeleteArticle = Command.make("DeleteArticle", { args: DeleteArticleArgs }, (args) =>
@@ -66,7 +68,7 @@ handleCommentAdded = (step: AppUpdate, comment: Comment) =>
     errors: []
   })
 
-handleCommentDeleted = (step: AppUpdate, id: Number) =>
+handleCommentDeleted = (step: AppUpdate, id: CommentId) =>
   model = step.model
   => step.set({
     ...model
@@ -87,7 +89,7 @@ handleSubmittedComment = (step: AppUpdate) =>
 handleClickedDeleteArticle = (step: AppUpdate, slug: String) =>
   step.run(DeleteArticle.make({ token: tokenOf(step.model.auth), slug }))
 
-handleClickedDeleteComment = (step: AppUpdate, id: Number) =>
+handleClickedDeleteComment = (step: AppUpdate, id: CommentId) =>
   match step.model.article
     | None => step.model
     | Some(article) => step.run(DeleteComment.make({

@@ -5,7 +5,8 @@ import { AccountEvent, AccountField, AccountMessage, AppMessage, AuthFailed, Aut
 import { AppModel, AppProps, AppUpdate, initialModel, Guest, SignedIn, Ready, Loading, tokenOf } from "../model.fun"
 import { loadCommandFor } from "../page-load.fun"
 import { AppRoute, homeCommand, loginCommand, profileCommand, requiresAuth } from "../routes.fun"
-import { User, decodeUser, errorMessage } from "../types.fun"
+import { User } from "../../../../common/contract.fun"
+import { decodeUser, errorMessage } from "../types.fun"
 
 schema AppInit = Component.Init<AppModel, AppMessage, Never, AppProps>
 
@@ -111,7 +112,7 @@ initEmptyToken = (step: AppInit, route: AppRoute, model: AppModel) =>
   => match requiresAuth(route)
     | true =>
         step.set({ ...ready, pageState: Ready }).run(Command.asNoop(loginCommand()))
-    | false => match loadCommandFor(route, "")
+    | false => match loadCommandFor(ready)
       | Some(command) => step.set(ready).run(command)
       | None => step.set({ ...ready, pageState: Ready })
 
@@ -135,7 +136,7 @@ handleCurrentUserLoaded = (step: AppUpdate, user: User) =>
     match model.route
       | { _tag: "Settings" } => fillSettingsFromUser(base, user)
       | _ => base
-  => match loadCommandFor(model.route, user.token)
+  => match loadCommandFor(next)
     | None => step.set(next)
     | Some(command) => step.set({ ...next, pageState: Loading }).run(command)
 
@@ -149,7 +150,7 @@ handleCurrentUserFailed = (step: AppUpdate) =>
   }
   => match requiresAuth(model.route)
     | true => step.set(base).run(Command.asNoop(loginCommand()))
-    | false => match loadCommandFor(model.route, "")
+    | false => match loadCommandFor(base)
       | None => step.set(base)
       | Some(command) => step.set({ ...base, pageState: Loading }).run(command)
 
@@ -213,6 +214,7 @@ handleLoggedOut = (step: AppUpdate) =>
   next = {
     ...model
     auth: Guest
+    requestId: model.requestId + 1
     errors: []
   }
   => step.set(next).run(Command.asNoop(homeCommand()))

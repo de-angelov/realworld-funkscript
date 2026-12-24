@@ -78,7 +78,7 @@ See [`fe/spa/README.md`](fe/spa/README.md) for the SPA architecture and scripts.
 ```bash
 npm run check    # FunkScript type check + idiomatic checks
 npm run verify   # check + server build + SPA typecheck + SPA build
-npm test         # build + RealWorld API conformance tests against a temp DB
+npm test         # build + API conformance tests against a temp DB + SPA page tests
 ```
 
 ## Frontend routes
@@ -140,12 +140,12 @@ fe/
 
 ## Trace an article request
 
-- [Domain schemas](be/src/domain.fun) check positive integer IDs and brand them by resource. Both HTTP interfaces use `commentIdOf` before deleting a comment.
+- [Shared ID schemas](common/ids.fun) check positive integer IDs and brand them by resource. Both HTTP interfaces use `commentIdOf` before deleting a comment.
 - [SSR handlers](fe/ssr/web.fun) call service accessors directly. `renderArticle` uses `par (2)` to read the article and comments together. Writes still follow the ownership checks in [the comments service](be/src/comments.fun).
-- [SPA page loading](fe/spa/src/page-load.fun) fetches the feed and tags concurrently. The [model](fe/spa/src/model.fun) separates session state from page state. A failed page renders its error instead of showing a loading message indefinitely.
+- [SPA page loading](fe/spa/src/page-load.fun) fetches independent resources in pairs. Each result carries a request ID so revisiting a route ignores late successes and failures. Malformed article lists show an error. A valid empty feed still renders normally.
 
 ## Notes
 
 - The JSON API and the SSR forms share the same Effect services, so all validation, authorization and persistence rules live in one place.
-- SQLite stores absent `bio` and `image` values as `""`. The JSON API returns `null`, and the SPA decodes missing values to `Option.none()`.
+- SQLite stores absent `bio` and `image` values as `""`. The [shared response schema](common/contract.fun) encodes `None` as JSON `null` and decodes it back to `None`. Updates preserve the distinction between an omitted field and an explicit clear.
 - Sessions are stored in SQLite with a seven-day expiry. This is a demo app and does not include rate limiting or password reset.

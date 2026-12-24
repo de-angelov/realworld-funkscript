@@ -1,6 +1,9 @@
 // Shared RealWorld Conduit HTTP contract: request and response wire schemas.
 // Used by the backend API, the SSR frontend, and the Effect UI SPA.
 
+import { Schema } from "effect"
+import { CommentId } from "./ids.fun"
+
 export schema RegisterUserFields = {
   username?: JSNullish<String>
   email?: JSNullish<String>
@@ -50,22 +53,25 @@ export schema NewCommentFields = {
 
 export schema NewCommentBody = { comment: NewCommentFields }
 
-export schema RawProfile = {
+// Required response keys use JSON null for absence. PATCH fields above keep omission distinct.
+export schema NullableText = String |> Schema.OptionFromNullOr
+
+export schema Profile = {
   username: String
-  bio: JSNullish<String>
-  image: JSNullish<String>
+  bio: NullableText
+  image: NullableText
   following: Boolean
 }
 
-export schema RawUser = {
+export schema User = {
   username: String
   email: String
-  bio: JSNullish<String>
-  image: JSNullish<String>
+  bio: NullableText
+  image: NullableText
   token: String
 }
 
-export schema RawArticle = {
+export schema Article = {
   slug: String
   title: String
   description: String
@@ -75,25 +81,25 @@ export schema RawArticle = {
   updatedAt: String
   favorited: Boolean
   favoritesCount: Number
-  author: RawProfile
+  author: Profile
 }
 
-export schema RawComment = {
-  id: Number
+export schema Comment = {
+  id: CommentId
   body: String
   createdAt: String
   updatedAt: String
-  author: RawProfile
+  author: Profile
 }
 
-export schema RawUserResponse = { user: RawUser }
-export schema RawProfileResponse = { profile: RawProfile }
-export schema RawArticleResponse = { article: RawArticle }
-export schema RawArticleListResponse = {
-  articles: Array<RawArticle>
+export schema UserResponse = { user: User }
+export schema ProfileResponse = { profile: Profile }
+export schema ArticleResponse = { article: Article }
+export schema ArticleListResponse = {
+  articles: Array<Article>
   articlesCount: Number
 }
-export schema RawCommentResponse = { comment: RawComment }
-export schema RawCommentsResponse = { comments: Array<RawComment> }
-export schema RawTagsResponse = { tags: Array<String> }
-export schema RawErrorResponse = { errors: Record<String, Array<String>> }
+export schema CommentResponse = { comment: Comment }
+export schema CommentsResponse = { comments: Array<Comment> }
+export schema TagsResponse = { tags: Array<String> }
+export schema ErrorResponse = { errors: Record<String, Array<String>> }

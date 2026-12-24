@@ -1,8 +1,9 @@
 // SQLite data-access layer. All statements live behind the Database service.
+import { ArticleId, CommentId, UserId } from "../../common/ids.fun"
 import { Config, Effect, Option, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { SqliteClient } from "@effect/sql-sqlite-node"
-import { ArticleFilter, ArticleOwnership, ArticleRow, ArticleSummaryRow, CommentAndViewer, CommentOwnership, CommentRow, CountRow, ArticleId, ArticleKey, CommentId, CommentKey, UserId, UserKey, ProfileRow, TagRow, UserRow } from "./domain.fun"
+import { ArticleQuery, ArticleOwnership, ArticleRow, ArticleSummaryRow, CommentAndViewer, CommentOwnership, CommentRow, CountRow, ArticleKey, CommentKey, UserKey, ProfileRow, TagRow, UserRow } from "./domain.fun"
 import { DatabaseError } from "./errors.fun"
 
 schema UserUpdate = {
@@ -39,6 +40,21 @@ schema SlugRequest = {
   slug: String
 }
 
+// Zero cannot match a persisted user. Keep this convention inside the SQL adapter.
+sqlViewerId = (viewer: Option<UserId>): Number =>
+  match viewer
+    | None => 0
+    | Some(id) => id
+
+schema ArticleFilter = {
+  viewerId: Number
+  tag: String
+  author: String
+  favorited: String
+  limit: Number
+  offset: Number
+}
+
 schema ArticleAndViewer = {
   slug: String
   viewerId: Number
@@ -63,13 +79,13 @@ schema FavoriteRequest = {
 }
 
 schema FeedRequest = {
-  viewerId: Number
+  viewerId: UserId
   limit: Number
   offset: Number
 }
 
 schema ViewerRequest = {
-  viewerId: Number
+  viewerId: UserId
 }
 
 schema CommentListRequest = {
@@ -121,10 +137,10 @@ export service Database = {
   insertArticle: (slug: String, title: String, description: String, body: String, authorId: UserId) => Effect<ArticleId, DatabaseError>
   replaceArticleTags: (articleId: ArticleId, tags: Array<String>) => Effect<Void, DatabaseError>
   tagsForArticle: (articleId: ArticleId) => Effect<Array<String>, DatabaseError>
-  findArticleBySlug: (slug: String, viewerId: Number) => Effect<Option<ArticleRow>, DatabaseError>
+  findArticleBySlug: (slug: String, viewerId: Option<UserId>) => Effect<Option<ArticleRow>, DatabaseError>
   findArticleOwnership: (slug: String) => Effect<Option<ArticleOwnership>, DatabaseError>
-  listArticles: (filter: ArticleFilter) => Effect<Array<ArticleSummaryRow>, DatabaseError>
-  countArticles: (filter: ArticleFilter) => Effect<Number, DatabaseError>
+  listArticles: (viewerId: Option<UserId>, query: ArticleQuery) => Effect<Array<ArticleSummaryRow>, DatabaseError>
+  countArticles: (query: ArticleQuery) => Effect<Number, DatabaseError>
   listFeedArticles: (viewerId: UserId, limit: Number, offset: Number) => Effect<Array<ArticleSummaryRow>, DatabaseError>
   countFeedArticles: (viewerId: UserId) => Effect<Number, DatabaseError>
   updateArticle: (id: ArticleId, slug: String, title: String, description: String, body: String) => Effect<Void, DatabaseError>
@@ -132,12 +148,12 @@ export service Database = {
   favoriteArticle: (userId: UserId, articleId: ArticleId) => Effect<Void, DatabaseError>
   unfavoriteArticle: (userId: UserId, articleId: ArticleId) => Effect<Void, DatabaseError>
   listTags: () => Effect<Array<String>, DatabaseError>
-  findProfileByUsername: (username: String, viewerId: Number) => Effect<Option<ProfileRow>, DatabaseError>
+  findProfileByUsername: (username: String, viewerId: Option<UserId>) => Effect<Option<ProfileRow>, DatabaseError>
   followUser: (followerId: UserId, followingId: UserId) => Effect<Void, DatabaseError>
   unfollowUser: (followerId: UserId, followingId: UserId) => Effect<Void, DatabaseError>
-  listComments: (articleId: ArticleId, viewerId: Number) => Effect<Array<CommentRow>, DatabaseError>
+  listComments: (articleId: ArticleId, viewerId: Option<UserId>) => Effect<Array<CommentRow>, DatabaseError>
   insertComment: (articleId: ArticleId, authorId: UserId, body: String) => Effect<CommentId, DatabaseError>
-  findCommentById: (id: CommentId, viewerId: Number) => Effect<Option<CommentRow>, DatabaseError>
+  findCommentById: (id: CommentId, viewerId: UserId) => Effect<Option<CommentRow>, DatabaseError>
   findCommentOwnership: (id: CommentId) => Effect<Option<CommentOwnership>, DatabaseError>
   deleteComment: (id: CommentId) => Effect<Void, DatabaseError>
 }
@@ -400,7 +416,7 @@ export DatabaseLive =
       })
 
       selectArticleCount = SqlSchema.findOne({
-        Request: ArticleFilter
+        Request: ArticleQuery
         Result: CountRow
         execute: (req) => sql`
         SELECT COUNT(*) AS count
@@ -610,11 +626,11 @@ export DatabaseLive =
           |> map((rows) => rows |> map((row) => row.name))
           |> mapError(dbError)
         findArticleBySlug: (slug, viewerId) =>
-          selectArticleBySlug({ slug, viewerId }) |> mapError(dbError)
+          selectArticleBySlug({ slug, viewerId: sqlViewerId(viewerId) }) |> mapError(dbError)
         findArticleOwnership: (slug) =>
           selectArticleOwnership(slug) |> mapError(dbError)
-        listArticles: (filter) =>
-          selectArticleList(filter) |> mapError(dbError)
+        listArticles: (viewerId, query) =>
+          selectArticleList({ ...query, viewerId: sqlViewerId(viewerId) }) |> mapError(dbError)
         countArticles: (filter) =>
           selectArticleCount(filter)
           |> map((row) => row.count)
@@ -650,13 +666,13 @@ export DatabaseLive =
           |> map((rows) => rows |> map((row) => row.name))
           |> mapError(dbError)
         findProfileByUsername: (username, viewerId) =>
-          selectProfileByUsername({ username, viewerId }) |> mapError(dbError)
+          selectProfileByUsername({ username, viewerId: sqlViewerId(viewerId) }) |> mapError(dbError)
         followUser: (followerId, followingId) =>
           insertFollowRow({ followerId, followingId }) |> mapError(dbError)
         unfollowUser: (followerId, followingId) =>
           deleteFollowRow({ followerId, followingId }) |> mapError(dbError)
         listComments: (articleId, viewerId) =>
-          selectComments({ articleId, viewerId }) |> mapError(dbError)
+          selectComments({ articleId, viewerId: sqlViewerId(viewerId) }) |> mapError(dbError)
         insertComment: (articleId, authorId, body) =>
           insertCommentRow({
             articleId

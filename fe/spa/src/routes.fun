@@ -32,8 +32,6 @@ export AppRoute = Route.union({
 
 export schema AppRoute = typeof AppRoute["Type"]
 
-export routeKeyOf = (route: AppRoute): String => AppRoute.print(route)
-
 numberOr = (value: JSNullish<Number>, fallback: Number): Number =>
   match value
     | Success(n) => n

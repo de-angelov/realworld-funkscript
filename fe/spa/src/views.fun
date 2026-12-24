@@ -1,7 +1,7 @@
 import { AccountEvent, LoggedOut } from "./messages.fun"
 import { AppModel } from "./model.fun"
 import { AppRoute, profileHref } from "./routes.fun"
-import { User } from "./types.fun"
+import { User } from "../../../common/contract.fun"
 import { LoginView, RegisterView, SettingsView } from "./views/account.fun"
 import { ArticleView } from "./views/article.fun"
 import { EditorView } from "./views/editor.fun"
