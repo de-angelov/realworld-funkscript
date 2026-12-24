@@ -86,7 +86,7 @@ export HomeView = (h: AppH, model: AppModel, list: ArticleListResponse, tags: Ar
     )
   )
 
-ProfileAction = (h: AppH, model: AppModel, profile: Profile, list: ArticleListResponse) =>
+ProfileAction = (h: AppH, model: AppModel, profile: Profile) =>
   isOwner = match model.auth
     | SignedIn(user) => user.username #= profile.username
     | _ => false

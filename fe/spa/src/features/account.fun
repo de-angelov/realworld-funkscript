@@ -1,6 +1,6 @@
 import { Effect, Option } from "effect"
 import { Command, Component } from "effect/ui"
-import { api, errorMessage, memberHeaders, clearStoredToken, readStoredToken, storeToken } from "../api.fun"
+import { makeClient, errorMessage, memberHeaders, clearStoredToken, readStoredToken, storeToken } from "../api.fun"
 import { AccountEvent, AccountField, AccountMessage, AppMessage, AuthFailed, AuthSucceeded, CurrentUserFailed, CurrentUserLoaded, SettingsFailed, SettingsSucceeded } from "../messages.fun"
 import { AppModel, AppProps, AppUpdate, initialModel, Guest, SignedIn, Ready, Loading, tokenOf } from "../model.fun"
 import { loadCommandFor } from "../page-load.fun"
@@ -34,7 +34,7 @@ schema UpdateSettingsArgs = {
 }
 
 LoadCurrentUser = Command.make("LoadCurrentUser", { args: CurrentUserArgs }, (args) =>
-  api.currentUser({ headers: memberHeaders(args.token) })
+  Effect.flatMap(makeClient, (api) => api.currentUser({ headers: memberHeaders(args.token) }))
   |> Effect.match({
     onFailure: (_) => AccountEvent(CurrentUserFailed)
     onSuccess: (response) => AccountEvent(CurrentUserLoaded(response.user))
@@ -42,7 +42,7 @@ LoadCurrentUser = Command.make("LoadCurrentUser", { args: CurrentUserArgs }, (ar
 )
 
 Login = Command.make("Login", { args: LoginArgs }, (args) =>
-  api.login({ payload: { user: args } })
+  Effect.flatMap(makeClient, (api) => api.login({ payload: { user: args } }))
   |> Effect.match({
     onFailure: (cause) => AccountEvent(AuthFailed(errorMessage(cause)))
     onSuccess: (response) => AccountEvent(AuthSucceeded(response.user))
@@ -50,7 +50,7 @@ Login = Command.make("Login", { args: LoginArgs }, (args) =>
 )
 
 Register = Command.make("Register", { args: RegisterArgs }, (args) =>
-  api.register({ payload: { user: args } })
+  Effect.flatMap(makeClient, (api) => api.register({ payload: { user: args } }))
   |> Effect.match({
     onFailure: (cause) => AccountEvent(AuthFailed(errorMessage(cause)))
     onSuccess: (response) => AccountEvent(AuthSucceeded(response.user))
@@ -67,7 +67,7 @@ UpdateSettings = Command.make("UpdateSettings", { args: UpdateSettingsArgs }, (a
   user = match args.password
     | "" => base
     | password => { ...base, password }
-  => api.updateUser({ headers: memberHeaders(args.token), payload: { user } })
+  => Effect.flatMap(makeClient, (api) => api.updateUser({ headers: memberHeaders(args.token), payload: { user } }))
   |> Effect.match({
     onFailure: (cause) => AccountEvent(SettingsFailed(errorMessage(cause)))
     onSuccess: (response) => AccountEvent(SettingsSucceeded(response.user))

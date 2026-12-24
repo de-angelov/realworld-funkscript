@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { Command } from "effect/ui"
-import { api, errorMessage, memberHeaders } from "../api.fun"
+import { makeClient, errorMessage, memberHeaders } from "../api.fun"
 import { FavoriteUpdated, FollowUpdated, SocialActionFailed, SocialEvent, SocialMessage } from "../messages.fun"
 import { ArticleData, FeedData, ProfileData } from "../types.fun"
 import { Loaded, AppUpdate } from "../model.fun"
@@ -21,10 +21,11 @@ schema ToggleFollowArgs = {
 
 ToggleFavorite = Command.make("ToggleFavorite", { args: ToggleFavoriteArgs }, (args) =>
   request = { headers: memberHeaders(args.token), params: { slug: args.slug } }
-  action = match args.favorited
-    | true => api.unfavorite(request)
-    | false => api.favorite(request)
-  => action
+  => Effect.flatMap(makeClient, (api) =>
+    match args.favorited
+      | true => api.unfavorite(request)
+      | false => api.favorite(request)
+  )
   |> Effect.match({
     onFailure: (cause) => SocialEvent(SocialActionFailed(errorMessage(cause)))
     onSuccess: (response) => SocialEvent(FavoriteUpdated(response.article))
@@ -33,10 +34,11 @@ ToggleFavorite = Command.make("ToggleFavorite", { args: ToggleFavoriteArgs }, (a
 
 ToggleFollow = Command.make("ToggleFollow", { args: ToggleFollowArgs }, (args) =>
   request = { headers: memberHeaders(args.token), params: { username: args.username } }
-  action = match args.following
-    | true => api.unfollowProfile(request)
-    | false => api.followProfile(request)
-  => action
+  => Effect.flatMap(makeClient, (api) =>
+    match args.following
+      | true => api.unfollowProfile(request)
+      | false => api.followProfile(request)
+  )
   |> Effect.match({
     onFailure: (cause) => SocialEvent(SocialActionFailed(errorMessage(cause)))
     onSuccess: (response) => SocialEvent(FollowUpdated(response.profile))

@@ -18,7 +18,7 @@ test("typed HTTP client, page state and out-of-order responses", async (t) => {
     assert.equal(profile.bio._tag, bio === null ? "None" : "Some");
     assert.deepEqual(Schema.encodeSync(Profile)(profile), json);
   }
-  const { api, errorMessage, memberHeaders } = await server.ssrLoadModule("/src/api.fun");
+  const { makeClient, errorMessage, memberHeaders } = await server.ssrLoadModule("/src/api.fun");
   const decodeComment = Schema.decodeUnknownOption(Schema.fromJsonString(CommentResponse));
   globalThis.location = new URL("https://conduit.test/");
   t.after(() => { delete globalThis.location; });
@@ -29,6 +29,7 @@ test("typed HTTP client, page state and out-of-order responses", async (t) => {
     calls.push({ url, init });
     return url.pathname === "/api/tags" ? Response.json({ tags: ["js"] }) : reply();
   });
+  const api = await Effect.runPromise(makeClient);
   const headers = memberHeaders("abc123");
   const run = Effect.runPromise;
   const check = (operation) => run(Effect.result(operation));

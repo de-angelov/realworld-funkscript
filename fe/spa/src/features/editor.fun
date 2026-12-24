@@ -1,6 +1,6 @@
 import { Effect, Option } from "effect"
 import { Command } from "effect/ui"
-import { api, errorMessage, memberHeaders } from "../api.fun"
+import { makeClient, errorMessage, memberHeaders } from "../api.fun"
 import { ArticleFailed, ArticleSaved, EditorEvent, EditorField, EditorMessage } from "../messages.fun"
 import { AppModel, AppUpdate, Loading } from "../model.fun"
 import { articleCommand } from "../routes.fun"
@@ -27,10 +27,11 @@ SaveArticle = Command.make("SaveArticle", { args: SaveArticleArgs }, (args) =>
     body: args.body
     tagList: args.tagList
   } }
-  save = match args.target
-    | CreateArticle => api.createArticle({ headers, payload })
-    | EditArticle(slug) => api.updateArticle({ headers, params: { slug }, payload })
-  => save
+  => Effect.flatMap(makeClient, (api) =>
+    match args.target
+      | CreateArticle => api.createArticle({ headers, payload })
+      | EditArticle(slug) => api.updateArticle({ headers, params: { slug }, payload })
+  )
   |> Effect.match({
     onFailure: (cause) => EditorEvent(ArticleFailed(errorMessage(cause)))
     onSuccess: (response) => EditorEvent(ArticleSaved(response.article))

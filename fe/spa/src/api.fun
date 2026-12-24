@@ -4,9 +4,9 @@ import { HttpApiClient } from "effect/http-api"
 import { ConduitApi } from "../../../common/http.fun"
 import { ErrorResponse, SessionToken } from "../../../common/contract.fun"
 
-// Construct the client once. Its methods return lazy Effects.
-client = Effect.runSync(Effect.provide(HttpApiClient.make(ConduitApi), FetchHttpClient.layer))
-export api = client.conduit
+export makeClient = HttpApiClient.make(ConduitApi)
+  |> Effect.provide(FetchHttpClient.layer)
+  |> Effect.map((client) => client.conduit)
 
 export memberHeaders = (token: SessionToken) => ({ authorization: "Token {token}" })
 

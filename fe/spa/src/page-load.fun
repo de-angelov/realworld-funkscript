@@ -1,7 +1,7 @@
 import { Effect, Option } from "effect"
 import { Command } from "effect/ui"
 import { SessionToken } from "../../../common/contract.fun"
-import { api, errorMessage, memberHeaders, viewerHeaders } from "./api.fun"
+import { makeClient, errorMessage, memberHeaders, viewerHeaders } from "./api.fun"
 import { AppMessage, Ignored, PageFailed, PageLoaded } from "./messages.fun"
 import { AppModel, AuthState, tokenOf } from "./model.fun"
 import { AppRoute, isFollowingFeed, pageOfRoute } from "./routes.fun"
@@ -21,11 +21,12 @@ schema Feed =
 loadFeed = (id: Number, token: Option<SessionToken>, feed: Feed, offset: Number): Effect<AppMessage> =>
   query = { limit: 10, offset }
   headers = viewerHeaders(token)
-  articles = match feed
-    | Global => api.listArticles({ headers, query })
-    | Following(session) => api.feed({ headers: memberHeaders(session), query })
-    | Tagged(tag) => api.listArticles({ headers, query: { ...query, tag } })
   => effect {
+    api <- makeClient
+    articles = match feed
+      | Global => api.listArticles({ headers, query })
+      | Following(session) => api.feed({ headers: memberHeaders(session), query })
+      | Tagged(tag) => api.listArticles({ headers, query: { ...query, tag } })
     { list, tags } <- par (2) {
       list <- articles
       // Tags are optional navigation. A missing feed is a page error.
@@ -36,18 +37,19 @@ loadFeed = (id: Number, token: Option<SessionToken>, feed: Feed, offset: Number)
     }
     => PageLoaded(id, FeedData(list, tags))
   }
-  |> Effect.catch((cause) => Effect.succeed(PageFailed(id, errorMessage(cause))))
+  |> Effect.catch((cause) => Effect.sync(() => PageFailed(id, errorMessage(cause))))
 
 loadArticle = (id: Number, token: Option<SessionToken>, slug: String): Effect<AppMessage> =>
   request = { headers: viewerHeaders(token), params: { slug } }
   => effect {
+    api <- makeClient
     { detail, discussion } <- par (2) {
       detail <- api.getArticle(request)
       discussion <- api.listComments(request)
     }
     => PageLoaded(id, ArticleData(detail.article, discussion.comments))
   }
-  |> Effect.catch((cause) => Effect.succeed(PageFailed(id, errorMessage(cause))))
+  |> Effect.catch((cause) => Effect.sync(() => PageFailed(id, errorMessage(cause))))
 
 schema ProfileTab = "author" | "favorited"
 
@@ -57,13 +59,14 @@ loadProfile = (id: Number, token: Option<SessionToken>, username: String, tab: P
     | "author" => { author: username, limit: 10, offset }
     | "favorited" => { favorited: username, limit: 10, offset }
   => effect {
+    api <- makeClient
     { detail, list } <- par (2) {
       detail <- api.getProfile({ headers, params: { username } })
       list <- api.listArticles({ headers, query })
     }
     => PageLoaded(id, ProfileData(detail.profile, list))
   }
-  |> Effect.catch((cause) => Effect.succeed(PageFailed(id, errorMessage(cause))))
+  |> Effect.catch((cause) => Effect.sync(() => PageFailed(id, errorMessage(cause))))
 
 export loadPage = (args: LoadPageArgs): Effect<AppMessage> =>
   route = args.route
@@ -73,12 +76,12 @@ export loadPage = (args: LoadPageArgs): Effect<AppMessage> =>
   => match route
     | { _tag: "Home" } when isFollowingFeed(route) => match token
       | Some(session) => loadFeed(id, token, Following(session), offset)
-      | None => Effect.succeed(PageFailed(id, "Sign in to view your feed."))
+      | None => Effect.sync(() => PageFailed(id, "Sign in to view your feed."))
     | { _tag: "Home" } => loadFeed(id, token, Global, offset)
     | { _tag: "Tag" } => loadFeed(id, token, Tagged(route.params.tag), offset)
     | { _tag: "Article" } => loadArticle(id, token, route.params.slug)
     | { _tag: "EditArticle" } =>
-        api.getArticle({ headers: viewerHeaders(token), params: { slug: route.params.slug } })
+        Effect.flatMap(makeClient, (api) => api.getArticle({ headers: viewerHeaders(token), params: { slug: route.params.slug } }))
         |> Effect.match({
           onSuccess: (response) => PageLoaded(id, EditorData(response.article))
           onFailure: (cause) => PageFailed(id, errorMessage(cause))
