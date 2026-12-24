@@ -1,3 +1,4 @@
+import { PageData } from "./types.fun"
 import { AccountEvent, LoggedOut } from "./messages.fun"
 import { AppModel } from "./model.fun"
 import { AppRoute, profileHref } from "./routes.fun"
@@ -68,25 +69,27 @@ export Navbar = (h: AppH, model: AppModel) =>
     )
   )
 
-LoadedPage = (h: AppH, model: AppModel) =>
-  route = model.route
-  match route
-    | { _tag: "Home" } => HomeView(h, model, "")
-    | { _tag: "Tag" } => HomeView(h, model, route.params.tag)
+LocalPage = (h: AppH, model: AppModel) =>
+  match model.route
     | { _tag: "Login" } => LoginView(h, model)
     | { _tag: "Register" } => RegisterView(h, model)
     | { _tag: "Settings" } => SettingsView(h, model)
     | { _tag: "Editor" } | { _tag: "EditArticle" } => EditorView(h, model)
-    | { _tag: "Article" } => match model.article
-        | Some(article) => ArticleView(h, model, article)
-        | None => NotFoundView(h, model)
-    | { _tag: "Profile" } | { _tag: "Favorites" } => match model.profile
-        | Some(profile) => ProfileView(h, model, profile)
-        | None => NotFoundView(h, model)
-    | { _tag: "NotFound" } => NotFoundView(h, model)
+    | _ => NotFoundView(h, model)
+
+LoadedPage = (h: AppH, model: AppModel, page: PageData) =>
+  route = model.route
+  => match page
+    | FeedData(list, tags) => match route
+      | { _tag: "Tag" } => HomeView(h, model, list, tags, route.params.tag)
+      | _ => HomeView(h, model, list, tags, "")
+    | ArticleData(article, comments) => ArticleView(h, model, article, comments)
+    | ProfileData(profile, list) => ProfileView(h, model, profile, list)
+    | EditorData(_) => EditorView(h, model)
 
 export PageContent = (h: AppH, model: AppModel) =>
   match model.pageState
     | Loading => h.div.class("container page loading-message").children("Loading...")
     | LoadError(message) => h.div.class("container page").children(ErrorMessages(h, [message]))
-    | Ready => LoadedPage(h, model)
+    | Ready => LocalPage(h, model)
+    | Loaded(page) => LoadedPage(h, model, page)

@@ -6,7 +6,8 @@ import { Articles } from "./articles.fun"
 import { Comments } from "./comments.fun"
 import { Profiles } from "./profiles.fun"
 import { ArticleQuery, ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow, commentIdOf, viewerIdOf } from "./domain.fun"
-import { Profile, UserResponse, LoginUserBody, ArticleBody, NewCommentBody, RegisterUserBody, UpdateUserBody } from "../../common/contract.fun"
+import { endpoints } from "../../common/http.fun"
+import { SessionToken, Profile, UserResponse, LoginUserBody, ArticleBody, NewCommentBody, RegisterUserBody, UpdateUserBody } from "../../common/contract.fun"
 import { AppError, Conflict, CryptoError, DatabaseError, Forbidden, InvalidCredentials, NotFound, Unauthorized, ValidationError } from "./errors.fun"
 
 // SQLite stores an absent bio or image as an empty string.
@@ -23,7 +24,7 @@ authorJson = (author: ProfileRecord) =>
     following: author.following
   })
 
-userJson = (user: UserRow, token: String) =>
+userJson = (user: UserRow, token: SessionToken) =>
   Schema.encodeSync(UserResponse)({
     user: {
       email: user.email
@@ -128,11 +129,11 @@ handleErrors = <R>(operation: Effect<HttpServerResponse.HttpServerResponse, AppE
     | DatabaseError(_) => jsonResponse(errorsJson("server", "unexpected error"), 500) |>> sync
     | CryptoError(_) => jsonResponse(errorsJson("server", "unexpected error"), 500) |>> sync
 
-bearerToken = (request: HttpServerRequest.HttpServerRequest): Option<String> =>
+bearerToken = (request: HttpServerRequest.HttpServerRequest): Option<SessionToken> =>
   authorization: JSNullish<String> = request.headers.authorization
   match authorization
     | Success(header) when header |> startsWith("Token ") =>
-        Option.some(header |> slice(6) |> trim)
+        Schema.decodeUnknownOption(SessionToken)(header |> slice(6) |> trim)
     | _ => Option.none()
 
 parseIntParam = (value: String, fallback: Number) =>
@@ -173,22 +174,20 @@ loginHandler =
 currentUserHandler =
   effect {
     request <- HttpServerRequest.HttpServerRequest
-    token = bearerToken(request)
-    user <- Auth.requireUser(token)
-    tokenText = token |> getOrElse(() => "")
-    => jsonResponse(userJson(user, tokenText), 200)
+    token <- Effect.fromOption(bearerToken(request), () => Unauthorized({ message: "is missing" }))
+    user <- Auth.requireUser(Option.some(token))
+    => jsonResponse(userJson(user, token), 200)
   }
   |> handleErrors
 
 updateUserHandler =
   effect {
     request <- HttpServerRequest.HttpServerRequest
-    token = bearerToken(request)
-    user <- Auth.requireUser(token)
+    token <- Effect.fromOption(bearerToken(request), () => Unauthorized({ message: "is missing" }))
+    user <- Auth.requireUser(Option.some(token))
     body <- HttpServerRequest.schemaBodyJson(UpdateUserBody) |> mapError(invalidBody)
     updated <- Auth.updateUser(user, body.user)
-    tokenText = token |> getOrElse(() => "")
-    => jsonResponse(userJson(updated, tokenText), 200)
+    => jsonResponse(userJson(updated, token), 200)
   }
   |> handleErrors
 
@@ -358,4 +357,25 @@ deleteCommentHandler =
 
 apiNotFoundHandler = jsonResponse(errorsJson("route", "not found"), 404)
 
-export apiRoutes = Layer.mergeAll(HttpRouter.add("POST", "/api/users", registerHandler), HttpRouter.add("POST", "/api/users/login", loginHandler), HttpRouter.add("GET", "/api/user", currentUserHandler), HttpRouter.add("PUT", "/api/user", updateUserHandler), HttpRouter.add("GET", "/api/profiles/:username", getProfileHandler), HttpRouter.add("POST", "/api/profiles/:username/follow", followProfileHandler), HttpRouter.add("DELETE", "/api/profiles/:username/follow", unfollowProfileHandler), HttpRouter.add("GET", "/api/articles/feed", feedHandler), HttpRouter.add("GET", "/api/articles", listArticlesHandler), HttpRouter.add("POST", "/api/articles", createArticleHandler), HttpRouter.add("GET", "/api/articles/:slug", getArticleHandler), HttpRouter.add("PUT", "/api/articles/:slug", updateArticleHandler), HttpRouter.add("DELETE", "/api/articles/:slug", deleteArticleHandler), HttpRouter.add("POST", "/api/articles/:slug/favorite", favoriteHandler), HttpRouter.add("DELETE", "/api/articles/:slug/favorite", unfavoriteHandler), HttpRouter.add("GET", "/api/articles/:slug/comments", listCommentsHandler), HttpRouter.add("POST", "/api/articles/:slug/comments", createCommentHandler), HttpRouter.add("DELETE", "/api/articles/:slug/comments/:id", deleteCommentHandler), HttpRouter.add("GET", "/api/tags", tagsHandler), HttpRouter.add("*", "/api/*", apiNotFoundHandler))
+export apiRoutes = Layer.mergeAll(
+  HttpRouter.add(endpoints.register.method, endpoints.register.path, registerHandler),
+  HttpRouter.add(endpoints.login.method, endpoints.login.path, loginHandler),
+  HttpRouter.add(endpoints.currentUser.method, endpoints.currentUser.path, currentUserHandler),
+  HttpRouter.add(endpoints.updateUser.method, endpoints.updateUser.path, updateUserHandler),
+  HttpRouter.add(endpoints.getProfile.method, endpoints.getProfile.path, getProfileHandler),
+  HttpRouter.add(endpoints.followProfile.method, endpoints.followProfile.path, followProfileHandler),
+  HttpRouter.add(endpoints.unfollowProfile.method, endpoints.unfollowProfile.path, unfollowProfileHandler),
+  HttpRouter.add(endpoints.feed.method, endpoints.feed.path, feedHandler),
+  HttpRouter.add(endpoints.listArticles.method, endpoints.listArticles.path, listArticlesHandler),
+  HttpRouter.add(endpoints.createArticle.method, endpoints.createArticle.path, createArticleHandler),
+  HttpRouter.add(endpoints.getArticle.method, endpoints.getArticle.path, getArticleHandler),
+  HttpRouter.add(endpoints.updateArticle.method, endpoints.updateArticle.path, updateArticleHandler),
+  HttpRouter.add(endpoints.deleteArticle.method, endpoints.deleteArticle.path, deleteArticleHandler),
+  HttpRouter.add(endpoints.favorite.method, endpoints.favorite.path, favoriteHandler),
+  HttpRouter.add(endpoints.unfavorite.method, endpoints.unfavorite.path, unfavoriteHandler),
+  HttpRouter.add(endpoints.listComments.method, endpoints.listComments.path, listCommentsHandler),
+  HttpRouter.add(endpoints.createComment.method, endpoints.createComment.path, createCommentHandler),
+  HttpRouter.add(endpoints.deleteComment.method, endpoints.deleteComment.path, deleteCommentHandler),
+  HttpRouter.add(endpoints.tags.method, endpoints.tags.path, tagsHandler),
+  HttpRouter.add("*", "/api/*", apiNotFoundHandler)
+)

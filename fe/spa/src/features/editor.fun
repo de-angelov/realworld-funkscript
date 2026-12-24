@@ -1,18 +1,17 @@
-import { Option } from "effect"
+import { Effect, Option } from "effect"
 import { Command } from "effect/ui"
-import { encodePart, request, toJson } from "../api.fun"
+import { api, errorMessage, memberHeaders } from "../api.fun"
 import { ArticleFailed, ArticleSaved, EditorEvent, EditorField, EditorMessage } from "../messages.fun"
 import { AppModel, AppUpdate, Loading } from "../model.fun"
 import { articleCommand } from "../routes.fun"
-import { Article } from "../../../../common/contract.fun"
-import { decodeArticle, errorMessage } from "../types.fun"
+import { SessionToken, Article } from "../../../../common/contract.fun"
 
 schema SaveTarget =
   | CreateArticle
   | EditArticle(slug: String)
 
 schema SaveArticleArgs = {
-  token: String
+  token: SessionToken
   target: SaveTarget
   title: String
   description: String
@@ -21,26 +20,21 @@ schema SaveArticleArgs = {
 }
 
 SaveArticle = Command.make("SaveArticle", { args: SaveArticleArgs }, (args) =>
-  effect {
-    endpoint = match args.target
-      | CreateArticle => { method: "POST", path: "/api/articles" }
-      | EditArticle(slug) => { method: "PUT", path: "/api/articles/{encodePart(slug)}" }
-    result <- request(endpoint.method, endpoint.path, args.token, toJson({
-      article: {
-        title: args.title
-        description: args.description
-        body: args.body
-        tagList: args.tagList
-      }
-    }))
-    message =
-      match result.ok
-        | false => ArticleFailed(errorMessage(result.status, result.body))
-        | true => match decodeArticle(result.body)
-          | Some(article) => ArticleSaved(article)
-          | None => ArticleFailed("Invalid response from server.")
-    => EditorEvent(message)
-  }
+  headers = memberHeaders(args.token)
+  payload = { article: {
+    title: args.title
+    description: args.description
+    body: args.body
+    tagList: args.tagList
+  } }
+  save = match args.target
+    | CreateArticle => api.createArticle({ headers, payload })
+    | EditArticle(slug) => api.updateArticle({ headers, params: { slug }, payload })
+  => save
+  |> Effect.match({
+    onFailure: (cause) => EditorEvent(ArticleFailed(errorMessage(cause)))
+    onSuccess: (response) => EditorEvent(ArticleSaved(response.article))
+  })
 )
 
 parseTagInput = (raw: String): Array<String> =>
@@ -54,7 +48,7 @@ addTags = (existing: Array<String>, raw: String): Array<String> =>
   extra = added |> filter((tag) => not (existing |> contains(tag)))
   => [...existing, ...extra]
 
-submitArticle = (step: AppUpdate, token: String, target: SaveTarget) =>
+submitArticle = (step: AppUpdate, token: SessionToken, target: SaveTarget) =>
   model = step.model
   command = SaveArticle.make({
     token

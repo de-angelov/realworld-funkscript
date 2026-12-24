@@ -1,12 +1,12 @@
 // Authentication workflows: registration, login, sessions, and profile updates.
-import { Effect, Layer, Option } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Base64Url } from "effect/encoding"
 import { NodeCrypto } from "@effect/platform-node"
 import { Database, DatabaseLive } from "./database.fun"
 import { AuthSession, UserRow, validateEmailText, updateRequiredText, validatePasswordText, requireEmail, requireNonBlank, requirePassword, requirePresent } from "./domain.fun"
-import { LoginUserFields, RegisterUserFields, UpdateUserFields } from "../../common/contract.fun"
-import { AppError, Conflict, InvalidCredentials, Unauthorized, ValidationError } from "./errors.fun"
+import { SessionToken, LoginUserFields, RegisterUserFields, UpdateUserFields } from "../../common/contract.fun"
+import { AppError, CryptoError, Conflict, InvalidCredentials, Unauthorized, ValidationError } from "./errors.fun"
 import { PasswordHasher, PasswordHasherLive } from "./password.fun"
 
 invalidCredentials = () => Effect.fail(InvalidCredentials({ message: "invalid" }))
@@ -36,7 +36,7 @@ export AuthLive =
       newToken = () =>
         effect {
           bytes <- random.randomBytes(32)
-          => Base64Url.encode(bytes)
+          => token <- Schema.decodeUnknownEffect(SessionToken)(Base64Url.encode(bytes)) |> mapError(() => CryptoError({ message: "Invalid session token" }))
         }
 
       createSession = (user: UserRow) =>

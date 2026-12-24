@@ -3,7 +3,8 @@ import { Option } from "effect"
 import { Component } from "effect/ui"
 import { AppMessage } from "./messages.fun"
 import { AppRoute } from "./routes.fun"
-import { Article, Comment, Profile, User } from "../../../common/contract.fun"
+import { PageData } from "./types.fun"
+import { SessionToken, User } from "../../../common/contract.fun"
 
 export schema AuthState =
   | CheckingSession
@@ -13,13 +14,14 @@ export schema AuthState =
 export schema PageState =
   | Loading
   | Ready
+  | Loaded(page: PageData)
   | LoadError(message: String)
 
-export tokenOf = (auth: AuthState): String =>
+export tokenOf = (auth: AuthState): Option<SessionToken> =>
   match auth
-    | SignedIn(user) => user.token
-    | CheckingSession => ""
-    | Guest => ""
+    | SignedIn(user) => Option.some(user.token)
+    | CheckingSession => Option.none()
+    | Guest => Option.none()
 
 export schema AppModel = {
   route: AppRoute
@@ -27,12 +29,6 @@ export schema AppModel = {
   requestId: Number
   pageState: PageState
   errors: Array<String>
-  articles: Array<Article>
-  articlesCount: Number
-  tags: Array<String>
-  article: Option<Article>
-  comments: Array<Comment>
-  profile: Option<Profile>
   loginEmail: String
   loginPassword: String
   registerUsername: String
@@ -61,12 +57,6 @@ export initialModel = (route: AppRoute): AppModel => ({
   requestId: 0
   pageState: Loading
   errors: []
-  articles: []
-  articlesCount: 0
-  tags: []
-  article: Option.none()
-  comments: []
-  profile: Option.none()
   loginEmail: ""
   loginPassword: ""
   registerUsername: ""

@@ -1,10 +1,11 @@
 import { Effect, Option } from "effect"
 import { Command } from "effect/ui"
-import { ApiResult, encodePart, request } from "./api.fun"
+import { SessionToken } from "../../../common/contract.fun"
+import { api, errorMessage, memberHeaders, viewerHeaders } from "./api.fun"
 import { AppMessage, Ignored, PageFailed, PageLoaded } from "./messages.fun"
 import { AppModel, AuthState, tokenOf } from "./model.fun"
 import { AppRoute, isFollowingFeed, pageOfRoute } from "./routes.fun"
-import { ArticleData, EditorData, FeedData, ProfileData, decodeArticle, decodeArticles, decodeComments, decodeProfile, decodeTags, errorMessage } from "./types.fun"
+import { ArticleData, EditorData, FeedData, ProfileData } from "./types.fun"
 
 schema LoadPageArgs = {
   route: AppRoute
@@ -12,86 +13,78 @@ schema LoadPageArgs = {
   requestId: Number
 }
 
-failed = (id: Number, result: ApiResult) =>
-  PageFailed(id, errorMessage(result.status, result.body))
+schema Feed =
+  | Global
+  | Following(token: SessionToken)
+  | Tagged(tag: String)
 
-invalid = (id: Number) => PageFailed(id, "Invalid response from server.")
-
-export feedResult = (id: Number, result: ApiResult, tags: Array<String>): AppMessage =>
-  match result.ok
-    | false => failed(id, result)
-    | true => match decodeArticles(result.body)
-      | None => invalid(id)
-      | Some(list) => PageLoaded(id, FeedData(list, tags))
-
-loadFeed = (id: Number, token: String, path: String, offset: Number): Effect<AppMessage> =>
-  effect {
-    { listRes, tagsRes } <- par (2) {
-      listRes <- request("GET", "{path}limit=10&offset={offset}", token, "")
-      tagsRes <- request("GET", "/api/tags", token, "")
+loadFeed = (id: Number, token: Option<SessionToken>, feed: Feed, offset: Number): Effect<AppMessage> =>
+  query = { limit: 10, offset }
+  headers = viewerHeaders(token)
+  articles = match feed
+    | Global => api.listArticles({ headers, query })
+    | Following(session) => api.feed({ headers: memberHeaders(session), query })
+    | Tagged(tag) => api.listArticles({ headers, query: { ...query, tag } })
+  => effect {
+    { list, tags } <- par (2) {
+      list <- articles
+      // Tags are optional navigation. A missing feed is a page error.
+      tags <- api.tags() |> Effect.match({
+        onFailure: (_) => []
+        onSuccess: (response) => response.tags
+      })
     }
-    // Tags are optional navigation. A missing feed is a page error.
-    tags = match tagsRes.ok
-      | true => decodeTags(tagsRes.body) |> getOrElse(() => [])
-      | false => []
-    => feedResult(id, listRes, tags)
+    => PageLoaded(id, FeedData(list, tags))
   }
+  |> Effect.catch((cause) => Effect.succeed(PageFailed(id, errorMessage(cause))))
 
-loadEditor = (id: Number, token: String, path: String): Effect<AppMessage> =>
-  effect {
-    result <- request("GET", path, token, "")
-    => match result.ok
-      | false => failed(id, result)
-      | true => match decodeArticle(result.body)
-        | None => invalid(id)
-        | Some(article) => PageLoaded(id, EditorData(article))
-  }
-
-loadArticle = (id: Number, token: String, path: String): Effect<AppMessage> =>
-  effect {
+loadArticle = (id: Number, token: Option<SessionToken>, slug: String): Effect<AppMessage> =>
+  request = { headers: viewerHeaders(token), params: { slug } }
+  => effect {
     { detail, discussion } <- par (2) {
-      detail <- request("GET", path, token, "")
-      discussion <- request("GET", "{path}/comments", token, "")
+      detail <- api.getArticle(request)
+      discussion <- api.listComments(request)
     }
-    => match (detail.ok, discussion.ok)
-      | (false, _) => failed(id, detail)
-      | (true, false) => failed(id, discussion)
-      | (true, true) => match (decodeArticle(detail.body), decodeComments(discussion.body))
-        | (Some(article), Some(comments)) => PageLoaded(id, ArticleData(article, comments))
-        | _ => invalid(id)
+    => PageLoaded(id, ArticleData(detail.article, discussion.comments))
   }
+  |> Effect.catch((cause) => Effect.succeed(PageFailed(id, errorMessage(cause))))
 
-loadProfile = (id: Number, token: String, name: String, query: String, offset: Number): Effect<AppMessage> =>
-  effect {
-    { detail, articles } <- par (2) {
-      detail <- request("GET", "/api/profiles/{name}", token, "")
-      articles <- request("GET", "/api/articles?{query}={name}&limit=10&offset={offset}", token, "")
+schema ProfileTab = "author" | "favorited"
+
+loadProfile = (id: Number, token: Option<SessionToken>, username: String, tab: ProfileTab, offset: Number): Effect<AppMessage> =>
+  headers = viewerHeaders(token)
+  query = match tab
+    | "author" => { author: username, limit: 10, offset }
+    | "favorited" => { favorited: username, limit: 10, offset }
+  => effect {
+    { detail, list } <- par (2) {
+      detail <- api.getProfile({ headers, params: { username } })
+      list <- api.listArticles({ headers, query })
     }
-    => match (detail.ok, articles.ok)
-      | (false, _) => failed(id, detail)
-      | (true, false) => failed(id, articles)
-      | (true, true) => match (decodeProfile(detail.body), decodeArticles(articles.body))
-        | (Some(profile), Some(list)) => PageLoaded(id, ProfileData(profile, list))
-        | _ => invalid(id)
+    => PageLoaded(id, ProfileData(detail.profile, list))
   }
+  |> Effect.catch((cause) => Effect.succeed(PageFailed(id, errorMessage(cause))))
 
-homeFeedPath = (route: AppRoute): String =>
-  match isFollowingFeed(route)
-    | true => "/api/articles/feed?"
-    | false => "/api/articles?"
-
-loadPage = (args: LoadPageArgs): Effect<AppMessage> =>
+export loadPage = (args: LoadPageArgs): Effect<AppMessage> =>
   route = args.route
   token = tokenOf(args.auth)
   id = args.requestId
   offset = (pageOfRoute(route) - 1) * 10
   => match route
-    | { _tag: "Home" } => loadFeed(id, token, homeFeedPath(route), offset)
-    | { _tag: "Tag" } => loadFeed(id, token, "/api/articles?tag={encodePart(route.params.tag)}&", offset)
-    | { _tag: "Article" } => loadArticle(id, token, "/api/articles/{encodePart(route.params.slug)}")
-    | { _tag: "EditArticle" } => loadEditor(id, token, "/api/articles/{encodePart(route.params.slug)}")
-    | { _tag: "Profile" } => loadProfile(id, token, encodePart(route.params.username), "author", offset)
-    | { _tag: "Favorites" } => loadProfile(id, token, encodePart(route.params.username), "favorited", offset)
+    | { _tag: "Home" } when isFollowingFeed(route) => match token
+      | Some(session) => loadFeed(id, token, Following(session), offset)
+      | None => Effect.succeed(PageFailed(id, "Sign in to view your feed."))
+    | { _tag: "Home" } => loadFeed(id, token, Global, offset)
+    | { _tag: "Tag" } => loadFeed(id, token, Tagged(route.params.tag), offset)
+    | { _tag: "Article" } => loadArticle(id, token, route.params.slug)
+    | { _tag: "EditArticle" } =>
+        api.getArticle({ headers: viewerHeaders(token), params: { slug: route.params.slug } })
+        |> Effect.match({
+          onSuccess: (response) => PageLoaded(id, EditorData(response.article))
+          onFailure: (cause) => PageFailed(id, errorMessage(cause))
+        })
+    | { _tag: "Profile" } => loadProfile(id, token, route.params.username, "author", offset)
+    | { _tag: "Favorites" } => loadProfile(id, token, route.params.username, "favorited", offset)
     | { _tag: "Login" } | { _tag: "Register" } | { _tag: "Editor" } | { _tag: "Settings" } | { _tag: "NotFound" } => Effect.succeed(Ignored)
 
 LoadPage = Command.make("LoadPage", { args: LoadPageArgs }, (args) => loadPage(args))

@@ -1,102 +1,90 @@
+import { Effect } from "effect"
 import { CommentId } from "../../../../common/ids.fun"
 import { Command } from "effect/ui"
-import { encodePart, request, toJson } from "../api.fun"
+import { api, errorMessage, memberHeaders } from "../api.fun"
 import { ArticleActionFailed, ArticleDeleted, ArticleEvent, ArticleMessage, CommentAdded, CommentDeleted } from "../messages.fun"
-import { AppUpdate, tokenOf } from "../model.fun"
+import { ArticleData } from "../types.fun"
+import { AppUpdate, Loaded, tokenOf } from "../model.fun"
 import { homeCommand } from "../routes.fun"
-import { Comment } from "../../../../common/contract.fun"
-import { decodeComment, errorMessage } from "../types.fun"
+import { SessionToken, Comment } from "../../../../common/contract.fun"
 
 schema DeleteArticleArgs = {
-  token: String
+  token: SessionToken
   slug: String
 }
 
 schema AddCommentArgs = {
-  token: String
+  token: SessionToken
   slug: String
   body: String
 }
 
 schema DeleteCommentArgs = {
-  token: String
+  token: SessionToken
   slug: String
   id: CommentId
 }
 
 DeleteArticle = Command.make("DeleteArticle", { args: DeleteArticleArgs }, (args) =>
-  effect {
-    result <- request("DELETE", "/api/articles/{encodePart(args.slug)}", args.token, "")
-    message =
-      match result.ok
-        | true => ArticleDeleted
-        | false => ArticleActionFailed(errorMessage(result.status, result.body))
-    => ArticleEvent(message)
-  }
+  api.deleteArticle({ headers: memberHeaders(args.token), params: { slug: args.slug } })
+  |> Effect.match({
+    onFailure: (cause) => ArticleEvent(ArticleActionFailed(errorMessage(cause)))
+    onSuccess: (_) => ArticleEvent(ArticleDeleted)
+  })
 )
 
 AddComment = Command.make("AddComment", { args: AddCommentArgs }, (args) =>
-  effect {
-    result <- request("POST", "/api/articles/{encodePart(args.slug)}/comments", args.token, toJson({ comment: { body: args.body } }))
-    message =
-      match result.ok
-        | false => ArticleActionFailed(errorMessage(result.status, result.body))
-        | true => match decodeComment(result.body)
-          | Some(comment) => CommentAdded(comment)
-          | None => ArticleActionFailed("Invalid response from server.")
-    => ArticleEvent(message)
-  }
+  api.createComment({ headers: memberHeaders(args.token), params: { slug: args.slug }, payload: { comment: { body: args.body } } })
+  |> Effect.match({
+    onFailure: (cause) => ArticleEvent(ArticleActionFailed(errorMessage(cause)))
+    onSuccess: (response) => ArticleEvent(CommentAdded(args.slug, response.comment))
+  })
 )
 
 DeleteComment = Command.make("DeleteComment", { args: DeleteCommentArgs }, (args) =>
-  effect {
-    result <- request("DELETE", "/api/articles/{encodePart(args.slug)}/comments/{args.id}", args.token, "")
-    message =
-      match result.ok
-        | true => CommentDeleted(args.id)
-        | false => ArticleActionFailed(errorMessage(result.status, result.body))
-    => ArticleEvent(message)
-  }
+  api.deleteComment({ headers: memberHeaders(args.token), params: { slug: args.slug, id: args.id } })
+  |> Effect.match({
+    onFailure: (cause) => ArticleEvent(ArticleActionFailed(errorMessage(cause)))
+    onSuccess: (_) => ArticleEvent(CommentDeleted(args.slug, args.id))
+  })
 )
 
-handleCommentAdded = (step: AppUpdate, comment: Comment) =>
-  model = step.model
-  => step.set({
-    ...model
-    comments: [...model.comments, comment]
-    commentBody: ""
-    errors: []
-  })
+handleCommentAdded = (step: AppUpdate, slug: String, comment: Comment) =>
+  match step.model.pageState
+    | Loaded(ArticleData(article, comments)) when article.slug #= slug => step.evolve({
+      pageState: Loaded(ArticleData(article, [...comments, comment]))
+      commentBody: ""
+      errors: []
+    })
+    | _ => step.model
 
-handleCommentDeleted = (step: AppUpdate, id: CommentId) =>
-  model = step.model
-  => step.set({
-    ...model
-    comments: model.comments |> filter((comment) => comment.id #! id)
-    errors: []
-  })
+handleCommentDeleted = (step: AppUpdate, slug: String, id: CommentId) =>
+  match step.model.pageState
+    | Loaded(ArticleData(article, comments)) when article.slug #= slug => step.evolve({
+      pageState: Loaded(ArticleData(article, comments |> filter((comment) => comment.id #! id)))
+      errors: []
+    })
+    | _ => step.model
 
 handleSubmittedComment = (step: AppUpdate) =>
   model = step.model
-  => match model.article
-    | None => model
-    | Some(article) => step.evolve({ errors: [] }).run(AddComment.make({
-      token: tokenOf(model.auth)
+  => match (tokenOf(model.auth), model.pageState)
+    | (Some(token), Loaded(ArticleData(article, _))) => step.evolve({ errors: [] }).run(AddComment.make({
+      token
       slug: article.slug
       body: model.commentBody
     }))
+    | _ => model
 
 handleClickedDeleteArticle = (step: AppUpdate, slug: String) =>
-  step.run(DeleteArticle.make({ token: tokenOf(step.model.auth), slug }))
+  match tokenOf(step.model.auth)
+    | Some(token) => step.run(DeleteArticle.make({ token, slug }))
+    | None => step.model
 
 handleClickedDeleteComment = (step: AppUpdate, id: CommentId) =>
-  match step.model.article
-    | None => step.model
-    | Some(article) => step.run(DeleteComment.make({
-      token: tokenOf(step.model.auth)
-      slug: article.slug
-      id
-    }))
+  match (tokenOf(step.model.auth), step.model.pageState)
+    | (Some(token), Loaded(ArticleData(article, _))) => step.run(DeleteComment.make({ token, slug: article.slug, id }))
+    | _ => step.model
 
 export updateArticle = (step: AppUpdate, message: ArticleMessage) =>
   match message
@@ -105,6 +93,6 @@ export updateArticle = (step: AppUpdate, message: ArticleMessage) =>
     | ClickedDeleteArticle(slug) => handleClickedDeleteArticle(step, slug)
     | ClickedDeleteComment(id) => handleClickedDeleteComment(step, id)
     | ArticleDeleted => step.run(Command.asNoop(homeCommand()))
-    | CommentAdded(comment) => handleCommentAdded(step, comment)
-    | CommentDeleted(id) => handleCommentDeleted(step, id)
+    | CommentAdded(slug, comment) => handleCommentAdded(step, slug, comment)
+    | CommentDeleted(slug, id) => handleCommentDeleted(step, slug, id)
     | ArticleActionFailed(failure) => step.evolve({ errors: [failure] })

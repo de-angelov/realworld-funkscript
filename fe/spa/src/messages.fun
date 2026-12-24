@@ -34,13 +34,13 @@ export schema ArticleMessage =
   | ClickedDeleteArticle(slug: String)
   | ClickedDeleteComment(id: CommentId)
   | ArticleDeleted
-  | CommentAdded(comment: Comment)
-  | CommentDeleted(id: CommentId)
+  | CommentAdded(slug: String, comment: Comment)
+  | CommentDeleted(slug: String, id: CommentId)
   | ArticleActionFailed(message: String)
 
 export schema SocialMessage =
-  | ClickedFavorite(slug: String)
-  | ClickedFollow(username: String)
+  | ClickedFavorite(slug: String, favorited: Boolean)
+  | ClickedFollow(username: String, following: Boolean)
   | FavoriteUpdated(article: Article)
   | FollowUpdated(profile: Profile)
   | SocialActionFailed(message: String)

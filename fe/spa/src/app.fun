@@ -1,4 +1,3 @@
-import { Option } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { fillSettingsFromUser, initApp, updateAccount } from "./features/account.fun"
@@ -6,7 +5,7 @@ import { updateArticle } from "./features/article.fun"
 import { fillEditor, updateEditor } from "./features/editor.fun"
 import { updateSocial } from "./features/social.fun"
 import { AppMessage, ChangedRoute } from "./messages.fun"
-import { AppModel, AppProps, AppUpdate, Loading, Ready, LoadError } from "./model.fun"
+import { AppModel, AppProps, AppUpdate, Loading, Loaded, Ready, LoadError } from "./model.fun"
 import { loadCommandFor } from "./page-load.fun"
 import { AppRoute, loginCommand, requiresAuth } from "./routes.fun"
 import { PageData } from "./types.fun"
@@ -22,15 +21,10 @@ handleChangedRoute = (step: AppUpdate, route: AppRoute) =>
   base: AppModel = {
     ...model
     route
+    commentBody: ""
     requestId: model.requestId + 1
-    articles: []
-    articlesCount: 0
-    tags: []
     errors: []
     pageState: Loading
-    article: Option.none()
-    profile: Option.none()
-    comments: []
   }
   => match model.auth
     | CheckingSession => step.set(base)
@@ -50,12 +44,10 @@ handleChangedRoute = (step: AppUpdate, route: AppRoute) =>
     | Guest => handleRouteCommand(step, base)
 
 applyPage = (model: AppModel, page: PageData): AppModel =>
-  base: AppModel = { ...model, pageState: Ready, errors: [] }
+  base: AppModel = { ...model, pageState: Loaded(page), errors: [] }
   => match page
-    | FeedData(list, tags) => { ...base, ...list, tags }
-    | ProfileData(profile, list) => { ...base, ...list, profile: Option.some(profile) }
-    | ArticleData(article, comments) => { ...base, article: Option.some(article), comments }
-    | EditorData(article) => fillEditor({ ...base, article: Option.some(article) }, article)
+    | EditorData(article) => fillEditor({ ...base, pageState: Ready }, article)
+    | _ => base
 
 export updateApp = (step: AppUpdate, message: AppMessage) =>
   match message

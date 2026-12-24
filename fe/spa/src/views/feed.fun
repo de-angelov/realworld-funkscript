@@ -1,6 +1,6 @@
 import { AppModel } from "../model.fun"
 import { favoritesHref, homeHref, isFollowingFeed, pageOfRoute, profileHref, tagHref } from "../routes.fun"
-import { Profile } from "../../../../common/contract.fun"
+import { ArticleListResponse, Profile } from "../../../../common/contract.fun"
 import { AppH, ArticleFeed, ErrorBanner, FollowButton, Pagination, avatarSrc } from "./shared.fun"
 
 feedName = (following: Boolean): String =>
@@ -40,7 +40,7 @@ TagTab = (h: AppH, activeTag: String) =>
           h.a.class("nav-link active").attr("href", tagHref(tag, 1)).children("#{tag}")
         )
 
-export HomeView = (h: AppH, model: AppModel, activeTag: String) =>
+export HomeView = (h: AppH, model: AppModel, list: ArticleListResponse, tags: Array<String>, activeTag: String) =>
   route = model.route
   feedFollowing = isFollowingFeed(route)
   page = pageOfRoute(route)
@@ -69,14 +69,14 @@ export HomeView = (h: AppH, model: AppModel, activeTag: String) =>
               TagTab(h, activeTag)
             )
           ),
-          ArticleFeed(h, model, emptyKindFor(activeFeed)),
-          Pagination(h, page, model.articlesCount, baseHref)
+          ArticleFeed(h, list.articles, emptyKindFor(activeFeed)),
+          Pagination(h, page, list.articlesCount, baseHref)
         ),
         h.div.class("col-md-3").children(
           h.div.class("sidebar").children(
             h.p("Popular Tags"),
             h.div.class("tag-list").children(
-              model.tags |> map((tag) =>
+              tags |> map((tag) =>
                 h.a.class("tag-pill tag-default").attr("href", tagHref(tag, 1)).children(tag)
               )
             )
@@ -86,7 +86,7 @@ export HomeView = (h: AppH, model: AppModel, activeTag: String) =>
     )
   )
 
-ProfileAction = (h: AppH, model: AppModel, profile: Profile) =>
+ProfileAction = (h: AppH, model: AppModel, profile: Profile, list: ArticleListResponse) =>
   isOwner = match model.auth
     | SignedIn(user) => user.username #= profile.username
     | _ => false
@@ -103,7 +103,7 @@ bioBlock = (h: AppH, bio: Option<String>) =>
     | Some(text) when (text |> trim) #! "" => h.p(text)
     | _ => ""
 
-export ProfileView = (h: AppH, model: AppModel, profile: Profile) =>
+export ProfileView = (h: AppH, model: AppModel, profile: Profile, list: ArticleListResponse) =>
   favoritesTab = model.route._tag #= "Favorites"
   page = pageOfRoute(model.route)
   baseHref = (targetPage: Number): String =>
@@ -143,8 +143,8 @@ export ProfileView = (h: AppH, model: AppModel, profile: Profile) =>
             )
           ),
           ErrorBanner(h, model),
-          ArticleFeed(h, model, "default"),
-          Pagination(h, page, model.articlesCount, baseHref)
+          ArticleFeed(h, list.articles, "default"),
+          Pagination(h, page, list.articlesCount, baseHref)
         )
       )
     )

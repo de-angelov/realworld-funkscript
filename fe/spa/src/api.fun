@@ -1,61 +1,35 @@
-// Browser fetch and localStorage helpers for the Conduit SPA.
-import { Effect } from "effect"
+import { Array as Arr, Effect, Option, Record, Schema } from "effect"
+import { FetchHttpClient, HttpClientError } from "effect/http"
+import { HttpApiClient } from "effect/http-api"
+import { ConduitApi } from "../../../common/http.fun"
+import { ErrorResponse, SessionToken } from "../../../common/contract.fun"
 
-export schema ApiResult = {
-  ok: Boolean
-  status: Number
-  body: String
-}
+// Construct the client once. Its methods return lazy Effects.
+client = Effect.runSync(Effect.provide(HttpApiClient.make(ConduitApi), FetchHttpClient.layer))
+export api = client.conduit
 
-export toJson = (value: Unknown): String => ts { JSON.stringify(value) }
+export memberHeaders = (token: SessionToken) => ({ authorization: "Token {token}" })
 
-export encodePart = (value: String): String => ts { encodeURIComponent(value) }
+export viewerHeaders = (token: Option<SessionToken>) =>
+  match token
+    | Some(value) => memberHeaders(value)
+    | None => {}
 
-export request = (method: String, path: String, token: String, bodyJson: String): Effect<ApiResult> =>
-  effect {
-    headers =
-      match token
-        | "" => { "Content-Type": "application/json" }
-        | token => {
-          "Content-Type": "application/json"
-          "Authorization": "Token {token}"
-        }
-    options =
-      match bodyJson
-        | "" => { method: method, headers: headers }
-        | body => {
-          method: method
-          headers: headers
-          body: body
-        }
-    response <- js fetch(path, options)
-    body <- js response.text()
-    => {
-      ok: response.status >= 200 and response.status < 300
-      status: response.status
-      body
-    }
-  }
-  |> catch
-    | JsInteropError => Effect.succeed({
-      ok: false
-      status: 0
-      body: ""
-    })
+export errorMessage = (cause: Unknown): String =>
+  match Schema.decodeUnknownOption(ErrorResponse)(cause)
+    | Some(response) => Arr.flatten(Record.values(response.errors)) |> join(", ")
+    | None => match HttpClientError.isHttpClientError(cause)
+      | true => "Request failed. Please try again."
+      | false => "Invalid response from server."
 
-export readStoredToken = (): String =>
-  window.localStorage.getItem("jwtToken") |> fromNullishOrElse("")
+export readStoredToken = (): Option<SessionToken> =>
+  Schema.decodeUnknownOption(SessionToken)(window.localStorage.getItem("jwtToken"))
 
-export storeToken = (token: String): Void =>
+export storeToken = (token: SessionToken): Void =>
   window.localStorage.setItem("jwtToken", token)
 
 export clearStoredToken = (): Void =>
   window.localStorage.removeItem("jwtToken")
-
-export storeTokenIfPresent = (token: String): Void =>
-  match token
-    | "" => Void
-    | present => storeToken(present)
 
 export elementById = (id: String): Option<HTMLElement> =>
   document.getElementById(id) |> fromNullishOr

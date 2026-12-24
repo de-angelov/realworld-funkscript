@@ -54,12 +54,14 @@ export schema Profile = {
   following: Boolean
 }
 
+export schema SessionToken = String |> Schema.check(Schema.isPattern(/^[A-Za-z0-9_-]+$/)) |> Schema.brand("SessionToken")
+
 export schema User = {
   username: String
   email: String
   bio: NullableText
   image: NullableText
-  token: String
+  token: SessionToken
 }
 
 export schema Article = {

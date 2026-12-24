@@ -1,17 +1,16 @@
-import { Option } from "effect"
+import { Effect, Option } from "effect"
 import { Command, Component } from "effect/ui"
-import { ApiResult, clearStoredToken, readStoredToken, request, storeToken, storeTokenIfPresent, toJson } from "../api.fun"
+import { api, errorMessage, memberHeaders, clearStoredToken, readStoredToken, storeToken } from "../api.fun"
 import { AccountEvent, AccountField, AccountMessage, AppMessage, AuthFailed, AuthSucceeded, CurrentUserFailed, CurrentUserLoaded, SettingsFailed, SettingsSucceeded } from "../messages.fun"
 import { AppModel, AppProps, AppUpdate, initialModel, Guest, SignedIn, Ready, Loading, tokenOf } from "../model.fun"
 import { loadCommandFor } from "../page-load.fun"
 import { AppRoute, homeCommand, loginCommand, profileCommand, requiresAuth } from "../routes.fun"
-import { User } from "../../../../common/contract.fun"
-import { decodeUser, errorMessage } from "../types.fun"
+import { SessionToken, User } from "../../../../common/contract.fun"
 
 schema AppInit = Component.Init<AppModel, AppMessage, Never, AppProps>
 
 schema CurrentUserArgs = {
-  token: String
+  token: SessionToken
 }
 
 schema LoginArgs = {
@@ -26,7 +25,7 @@ schema RegisterArgs = {
 }
 
 schema UpdateSettingsArgs = {
-  token: String
+  token: SessionToken
   username: String
   email: String
   bio: String
@@ -35,67 +34,44 @@ schema UpdateSettingsArgs = {
 }
 
 LoadCurrentUser = Command.make("LoadCurrentUser", { args: CurrentUserArgs }, (args) =>
-  effect {
-    result <- request("GET", "/api/user", args.token, "")
-    message =
-      match result.ok
-        | false => CurrentUserFailed
-        | true => match decodeUser(result.body)
-          | Some(user) => CurrentUserLoaded(user)
-          | None => CurrentUserFailed
-    => AccountEvent(message)
-  }
+  api.currentUser({ headers: memberHeaders(args.token) })
+  |> Effect.match({
+    onFailure: (_) => AccountEvent(CurrentUserFailed)
+    onSuccess: (response) => AccountEvent(CurrentUserLoaded(response.user))
+  })
 )
 
-authResult = (result: ApiResult): AccountMessage =>
-  match result.ok
-    | false => AuthFailed(errorMessage(result.status, result.body))
-    | true => match decodeUser(result.body)
-      | Some(user) => AuthSucceeded(user)
-      | None => AuthFailed("Invalid response from server.")
-
 Login = Command.make("Login", { args: LoginArgs }, (args) =>
-  effect {
-    result <- request("POST", "/api/users/login", "", toJson({ user: { email: args.email, password: args.password } }))
-    => AccountEvent(authResult(result))
-  }
+  api.login({ payload: { user: args } })
+  |> Effect.match({
+    onFailure: (cause) => AccountEvent(AuthFailed(errorMessage(cause)))
+    onSuccess: (response) => AccountEvent(AuthSucceeded(response.user))
+  })
 )
 
 Register = Command.make("Register", { args: RegisterArgs }, (args) =>
-  effect {
-    result <- request("POST", "/api/users", "", toJson({
-      user: {
-        username: args.username
-        email: args.email
-        password: args.password
-      }
-    }))
-    => AccountEvent(authResult(result))
-  }
+  api.register({ payload: { user: args } })
+  |> Effect.match({
+    onFailure: (cause) => AccountEvent(AuthFailed(errorMessage(cause)))
+    onSuccess: (response) => AccountEvent(AuthSucceeded(response.user))
+  })
 )
 
 UpdateSettings = Command.make("UpdateSettings", { args: UpdateSettingsArgs }, (args) =>
-  effect {
-    base = {
-      username: args.username
-      email: args.email
-      bio: args.bio
-      image: args.image
-    }
-    user =
-      match args.password
-        | "" => base
-        | password => { ...base, password }
-    bodyJson = toJson({ user })
-    result <- request("PUT", "/api/user", args.token, bodyJson)
-    message =
-      match result.ok
-        | false => SettingsFailed(errorMessage(result.status, result.body))
-        | true => match decodeUser(result.body)
-          | Some(user) => SettingsSucceeded(user)
-          | None => SettingsFailed("Invalid response from server.")
-    => AccountEvent(message)
+  base = {
+    username: args.username
+    email: args.email
+    bio: args.bio
+    image: args.image
   }
+  user = match args.password
+    | "" => base
+    | password => { ...base, password }
+  => api.updateUser({ headers: memberHeaders(args.token), payload: { user } })
+  |> Effect.match({
+    onFailure: (cause) => AccountEvent(SettingsFailed(errorMessage(cause)))
+    onSuccess: (response) => AccountEvent(SettingsSucceeded(response.user))
+  })
 )
 
 export fillSettingsFromUser = (model: AppModel, user: User): AppModel => ({
@@ -121,8 +97,8 @@ export initApp = (step: AppInit) =>
   token = readStoredToken()
   model = initialModel(route)
   => match token
-    | "" => initEmptyToken(step, route, model)
-    | _ => step.set(model).run(LoadCurrentUser.make({ token }))
+    | None => initEmptyToken(step, route, model)
+    | Some(value) => step.set(model).run(LoadCurrentUser.make({ token: value }))
 
 handleCurrentUserLoaded = (step: AppUpdate, user: User) =>
   storeToken(user.token)
@@ -169,15 +145,10 @@ handleAuthSucceeded = (step: AppUpdate, user: User) =>
 
 handleSettingsSucceeded = (step: AppUpdate, user: User) =>
   model = step.model
-  token =
-    match user.token #= ""
-      | true => tokenOf(model.auth)
-      | false => user.token
-  storeTokenIfPresent(user.token)
-  nextUser = { ...user, token }
+  storeToken(user.token)
   => step.set({
     ...model
-    auth: SignedIn(nextUser)
+    auth: SignedIn(user)
     errors: []
   }).run(Command.asNoop(profileCommand(user.username)))
 
@@ -198,15 +169,16 @@ handleSubmittedRegister = (step: AppUpdate) =>
 
 handleSubmittedSettings = (step: AppUpdate) =>
   model = step.model
-  command = UpdateSettings.make({
-    token: tokenOf(model.auth)
-    username: model.settingsUsername
-    email: model.settingsEmail
-    bio: model.settingsBio
-    image: model.settingsImage
-    password: model.settingsPassword
-  })
-  => step.evolve({ errors: [] }).run(command)
+  => match tokenOf(model.auth)
+    | None => model
+    | Some(token) => step.evolve({ errors: [] }).run(UpdateSettings.make({
+      token
+      username: model.settingsUsername
+      email: model.settingsEmail
+      bio: model.settingsBio
+      image: model.settingsImage
+      password: model.settingsPassword
+    }))
 
 handleLoggedOut = (step: AppUpdate) =>
   model = step.model

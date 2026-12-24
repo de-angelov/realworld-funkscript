@@ -75,7 +75,7 @@ CommentForm = (h: AppH, model: AppModel) =>
           " to add comments on this article."
         )
 
-export ArticleView = (h: AppH, model: AppModel, article: Article) =>
+export ArticleView = (h: AppH, model: AppModel, article: Article, comments: Array<Comment>) =>
   paragraphs = Option.getOrElse(article.body, () => "") |> split("\n")
   => h.div.class("article-page").children(
     h.div.class("banner").children(
@@ -110,7 +110,7 @@ export ArticleView = (h: AppH, model: AppModel, article: Article) =>
       h.div.class("row").children(
         h.div.class("col-xs-12 col-md-8 offset-md-2").children(
           CommentForm(h, model),
-          model.comments |> map((comment) => CommentCard(h, comment, model))
+          comments |> map((comment) => CommentCard(h, comment, model))
         )
       )
     )

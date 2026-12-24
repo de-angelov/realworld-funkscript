@@ -30,14 +30,14 @@ export FavoriteButton = (h: AppH, article: Article, label: String) =>
   h.button
     .attr("type", "button")
     .class(match article.favorited | true => "btn btn-sm btn-primary" | false => "btn btn-sm btn-outline-primary")
-    .on("click", SocialEvent(ClickedFavorite(article.slug)))
+    .on("click", SocialEvent(ClickedFavorite(article.slug, article.favorited)))
     .children(favoriteLabel(article.favorited, label), " ", h.span.class("counter").children("({article.favoritesCount})"))
 
 export FollowButton = (h: AppH, username: String, following: Boolean) =>
   h.button
     .attr("type", "button")
     .class(match following | true => "btn btn-sm btn-secondary" | false => "btn btn-sm btn-outline-secondary")
-    .on("click", SocialEvent(ClickedFollow(username)))
+    .on("click", SocialEvent(ClickedFollow(username, following)))
     .children(match following | true => "Unfollow {username}" | false => "Follow {username}")
 
 ArticlePreview = (h: AppH, article: Article) =>
@@ -91,9 +91,9 @@ EmptyFeed = (h: AppH, kind: String) =>
         )
     | _ => h.div.class("empty-feed-message").children("No articles are here... yet.")
 
-export ArticleFeed = (h: AppH, model: AppModel, emptyKind: String) =>
-  match model.articles.length
+export ArticleFeed = (h: AppH, articles: Array<Article>, emptyKind: String) =>
+  match articles.length
     | 0 => EmptyFeed(h, emptyKind)
-    | _ => h.div.children(model.articles |> map((article) => ArticlePreview(h, article)))
+    | _ => h.div.children(articles |> map((article) => ArticlePreview(h, article)))
 
 export ErrorBanner = (h: AppH, model: AppModel) => ErrorMessages(h, model.errors)

@@ -1,6 +1,7 @@
 // Domain records and boundary schemas for the Conduit API.
 import { Option, Schema } from "effect"
 import { NotFound, ValidationError } from "./errors.fun"
+import { SessionToken } from "../../common/contract.fun"
 import { ArticleId, CommentId, UserId } from "../../common/ids.fun"
 
 export schema RequiredText = String |> Schema.check(Schema.isMinLength(1))
@@ -115,7 +116,7 @@ export schema ArticleQuery = {
 
 export schema AuthSession = {
   user: UserRow
-  token: String
+  token: SessionToken
 }
 
 export schema ArticleListResult = {

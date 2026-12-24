@@ -1,56 +1,46 @@
-import { Option } from "effect"
+import { Effect } from "effect"
 import { Command } from "effect/ui"
-import { encodePart, request } from "../api.fun"
+import { api, errorMessage, memberHeaders } from "../api.fun"
 import { FavoriteUpdated, FollowUpdated, SocialActionFailed, SocialEvent, SocialMessage } from "../messages.fun"
-import { AppModel, AppUpdate } from "../model.fun"
+import { ArticleData, FeedData, ProfileData } from "../types.fun"
+import { Loaded, AppUpdate } from "../model.fun"
 import { loginCommand } from "../routes.fun"
-import { Article, Profile } from "../../../../common/contract.fun"
-import { decodeArticle, decodeProfile, errorMessage } from "../types.fun"
+import { SessionToken, Article, Profile } from "../../../../common/contract.fun"
 
 schema ToggleFavoriteArgs = {
-  token: String
+  token: SessionToken
   slug: String
   favorited: Boolean
 }
 
 schema ToggleFollowArgs = {
-  token: String
+  token: SessionToken
   username: String
   following: Boolean
 }
 
 ToggleFavorite = Command.make("ToggleFavorite", { args: ToggleFavoriteArgs }, (args) =>
-  effect {
-    method =
-      match args.favorited
-        | true => "DELETE"
-        | false => "POST"
-    result <- request(method, "/api/articles/{encodePart(args.slug)}/favorite", args.token, "")
-    message =
-      match result.ok
-        | false => SocialActionFailed(errorMessage(result.status, result.body))
-        | true => match decodeArticle(result.body)
-          | Some(article) => FavoriteUpdated(article)
-          | None => SocialActionFailed("Invalid response from server.")
-    => SocialEvent(message)
-  }
+  request = { headers: memberHeaders(args.token), params: { slug: args.slug } }
+  action = match args.favorited
+    | true => api.unfavorite(request)
+    | false => api.favorite(request)
+  => action
+  |> Effect.match({
+    onFailure: (cause) => SocialEvent(SocialActionFailed(errorMessage(cause)))
+    onSuccess: (response) => SocialEvent(FavoriteUpdated(response.article))
+  })
 )
 
 ToggleFollow = Command.make("ToggleFollow", { args: ToggleFollowArgs }, (args) =>
-  effect {
-    method =
-      match args.following
-        | true => "DELETE"
-        | false => "POST"
-    result <- request(method, "/api/profiles/{encodePart(args.username)}/follow", args.token, "")
-    message =
-      match result.ok
-        | false => SocialActionFailed(errorMessage(result.status, result.body))
-        | true => match decodeProfile(result.body)
-          | Some(profile) => FollowUpdated(profile)
-          | None => SocialActionFailed("Invalid response from server.")
-    => SocialEvent(message)
-  }
+  request = { headers: memberHeaders(args.token), params: { username: args.username } }
+  action = match args.following
+    | true => api.unfollowProfile(request)
+    | false => api.followProfile(request)
+  => action
+  |> Effect.match({
+    onFailure: (cause) => SocialEvent(SocialActionFailed(errorMessage(cause)))
+    onSuccess: (response) => SocialEvent(FollowUpdated(response.profile))
+  })
 )
 
 updateProfileFields = (profile: Profile, updated: Profile): Profile =>
@@ -66,67 +56,33 @@ updateArticleAuthor = (article: Article, updated: Profile): Article =>
     }
     | false => article
 
-favoriteStateOf = (model: AppModel, slug: String): Boolean =>
-  match model.article
-    | Some(article) when article.slug #= slug => article.favorited
-    | _ =>
-      model.articles
-      |> findFirst((article) => article.slug #= slug)
-      |> match
-        | Some(article) => article.favorited
-        | None => false
-
-articleAuthorFollowing = (articles: Array<Article>, username: String): Boolean =>
-  articles
-  |> findFirst((article) => article.author.username #= username)
-  |> match
-    | Some(article) => article.author.following
-    | None => false
-
-followingFromModel = (model: AppModel, username: String): Boolean =>
-  match model.article
-    | Some(article) when article.author.username #= username => article.author.following
-    | _ => articleAuthorFollowing(model.articles, username)
-
-followingStateOf = (model: AppModel, username: String): Boolean =>
-  match model.profile
-    | Some(profile) when profile.username #= username => profile.following
-    | _ => followingFromModel(model, username)
-
 handleFavoriteUpdated = (step: AppUpdate, article: Article) =>
-  model = step.model
-  nextArticle =
-    match model.article
-      | Some(current) when current.slug #= article.slug => Option.some(article)
-      | _ => model.article
-  nextArticles =
-    model.articles
-    |> map((item) =>
-      match item.slug #= article.slug
-        | true => article
-        | false => item
-    )
-  => step.set({
-    ...model
-    article: nextArticle
-    articles: nextArticles
-    errors: []
-  })
+  update = (current: Article) => match current.slug #= article.slug
+    | true => article
+    | false => current
+  => match step.model.pageState
+    | Loaded(page) =>
+        next = match page
+          | FeedData(list, tags) => FeedData({ ...list, articles: list.articles |> map(update) }, tags)
+          | ProfileData(profile, list) => ProfileData(profile, { ...list, articles: list.articles |> map(update) })
+          | ArticleData(current, comments) => ArticleData(update(current), comments)
+          | EditorData(_) => page
+        => step.evolve({ pageState: Loaded(next), errors: [] })
+    | _ => step.model
 
 handleFollowUpdated = (step: AppUpdate, profile: Profile) =>
-  model = step.model
-  nextProfile = Option.map(model.profile, (current) => updateProfileFields(current, profile))
-  nextArticle = Option.map(model.article, (current) => updateArticleAuthor(current, profile))
-  nextArticles = model.articles |> map((item) => updateArticleAuthor(item, profile))
-  => step.set({
-    ...model
-    profile: nextProfile
-    article: nextArticle
-    articles: nextArticles
-    errors: []
-  })
+  update = (article: Article) => updateArticleAuthor(article, profile)
+  => match step.model.pageState
+    | Loaded(page) =>
+        next = match page
+          | FeedData(list, tags) => FeedData({ ...list, articles: list.articles |> map(update) }, tags)
+          | ProfileData(current, list) => ProfileData(updateProfileFields(current, profile), { ...list, articles: list.articles |> map(update) })
+          | ArticleData(article, comments) => ArticleData(update(article), comments)
+          | EditorData(_) => page
+        => step.evolve({ pageState: Loaded(next), errors: [] })
+    | _ => step.model
 
-handleClickedFavorite = (step: AppUpdate, slug: String) =>
+handleClickedFavorite = (step: AppUpdate, slug: String, favorited: Boolean) =>
   match step.model.auth
     | Guest => step.run(Command.asNoop(loginCommand()))
     | CheckingSession => step.model
@@ -134,10 +90,10 @@ handleClickedFavorite = (step: AppUpdate, slug: String) =>
         step.run(ToggleFavorite.make({
           token: user.token
           slug
-          favorited: favoriteStateOf(step.model, slug)
+          favorited
         }))
 
-handleClickedFollow = (step: AppUpdate, username: String) =>
+handleClickedFollow = (step: AppUpdate, username: String, following: Boolean) =>
   match step.model.auth
     | Guest => step.run(Command.asNoop(loginCommand()))
     | CheckingSession => step.model
@@ -145,13 +101,13 @@ handleClickedFollow = (step: AppUpdate, username: String) =>
         step.run(ToggleFollow.make({
           token: user.token
           username
-          following: followingStateOf(step.model, username)
+          following
         }))
 
 export updateSocial = (step: AppUpdate, message: SocialMessage) =>
   match message
-    | ClickedFavorite(slug) => handleClickedFavorite(step, slug)
-    | ClickedFollow(username) => handleClickedFollow(step, username)
+    | ClickedFavorite(slug, favorited) => handleClickedFavorite(step, slug, favorited)
+    | ClickedFollow(username, following) => handleClickedFollow(step, username, following)
     | FavoriteUpdated(article) => handleFavoriteUpdated(step, article)
     | FollowUpdated(profile) => handleFollowUpdated(step, profile)
     | SocialActionFailed(failure) => step.evolve({ errors: [failure] })

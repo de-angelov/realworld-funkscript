@@ -33,19 +33,33 @@ fe/spa/
     model.fun     AppModel / AppProps schemas and initial state
     messages.fun  Tagged messages grouped by feature
     page-load.fun Loads page data from the typed route and reports it to the root
-    api.fun       fetch wrapper and localStorage token helpers
+    api.fun       Effect HttpApiClient and session token helpers
     routes.fun    Typed Route.union, href helpers, and navigation commands
-    types.fun     API response decoders and normalized domain records
+    types.fun     Page data variants for feeds, profiles, articles and editing
     styles.css    Conduit theme
   public/
     default-avatar.svg
 ../common/
-  contract.fun    Shared HTTP request/response schemas also used by backend/SSR
+  contract.fun    Shared request and response schemas
+  http.fun        Endpoint definitions for the API router and typed client
 ```
 
 Trace a page interaction from its view to the corresponding feature update.
 The feature starts its own commands and handles their results. The root handles
 route changes, page loads, and shared state used across views.
+
+## HTTP contract
+
+Define methods, paths, parameters, headers, payloads and response statuses in
+[common/http.fun](../../common/http.fun). The server registers handlers with
+each endpoint’s method and path. It keeps RealWorld validation and error mapping
+in the handlers. The SPA calls the generated client with structured parameters.
+Effect encodes the request and decodes the response, including empty 204 replies.
+For example, fetching an article uses `api.getArticle({ headers, params: { slug } })`.
+
+A guest has no session token. Member actions use a validated `SessionToken`.
+Only the loaded page owns its data. A new navigation discards the old payload
+and stale page completions are ignored.
 
 ## Run
 
