@@ -112,9 +112,9 @@ export ArticlesLive =
             description <- requireNonBlank(fields.description, "description")
             body <- requireNonBlank(fields.body, "body")
             tags <- match fields.tagList
-              | Success(values) => Effect.sync(() => normalizeTags(values))
-              | Failure(Null) => Effect.fail(ValidationError({ field: "tagList", message: "is invalid" }))
-              | Failure(Undefined) => Effect.succeed([])
+              | Some(values) => Effect.sync(() => normalizeTags(values))
+              | None(Null) => Effect.fail(ValidationError({ field: "tagList", message: "is invalid" }))
+              | None(Undefined) => Effect.succeed([])
 
             slug <- uniqueSlug(title)
             _ <- database.insertArticle({ slug, title, description, body, authorId: author.id }, tags)
@@ -130,9 +130,9 @@ export ArticlesLive =
             description <- updateRequiredText(fields.description, existing.description, "description")
             body <- updateRequiredText(fields.body, existing.body, "body")
             nextTags <- match fields.tagList
-              | Failure(Undefined) => Effect.succeed(Option.none())
-              | Failure(Null) => Effect.fail(ValidationError({ field: "tagList", message: "is invalid" }))
-              | Success(values) => Effect.succeed(Option.some(normalizeTags(values)))
+              | None(Undefined) => Effect.succeed(Option.none())
+              | None(Null) => Effect.fail(ValidationError({ field: "tagList", message: "is invalid" }))
+              | Some(values) => Effect.succeed(Option.some(normalizeTags(values)))
 
             _ <- database.updateArticle({ id: owned.id, slug: existing.slug, title, description, body }, nextTags)
             => record <- loadArticle(existing.slug, Option.some(user.id))

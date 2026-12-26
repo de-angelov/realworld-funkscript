@@ -4,42 +4,33 @@
 import { Schema } from "effect"
 import { CommentId } from "./ids.fun"
 
-export schema RegisterUserFields = {
-  username?: JSNullish<String>
-  email?: JSNullish<String>
-  password?: JSNullish<String>
+export schema UpdateUserFields = {
+  username: JSNullish<String>
+  email: JSNullish<String>
+  password: JSNullish<String>
+  bio: JSNullish<String>
+  image: JSNullish<String>
 }
+
+export schema RegisterUserFields = UpdateUserFields |> pick(["username", "email", "password"])
+
+export schema LoginUserFields = RegisterUserFields |> pick(["email", "password"])
 
 export schema RegisterUserBody = { user: RegisterUserFields }
-
-export schema LoginUserFields = {
-  email?: JSNullish<String>
-  password?: JSNullish<String>
-}
-
 export schema LoginUserBody = { user: LoginUserFields }
-
-export schema UpdateUserFields = {
-  username?: JSNullish<String>
-  email?: JSNullish<String>
-  password?: JSNullish<String>
-  bio?: JSNullish<String>
-  image?: JSNullish<String>
-}
-
 export schema UpdateUserBody = { user: UpdateUserFields }
 
 export schema ArticleFields = {
-  title?: JSNullish<String>
-  description?: JSNullish<String>
-  body?: JSNullish<String>
-  tagList?: JSNullish<Array<String>>
+  title: JSNullish<String>
+  description: JSNullish<String>
+  body: JSNullish<String>
+  tagList: JSNullish<Array<String>>
 }
 
 export schema ArticleBody = { article: ArticleFields }
 
 export schema NewCommentFields = {
-  body?: JSNullish<String>
+  body: JSNullish<String>
 }
 
 export schema NewCommentBody = { comment: NewCommentFields }

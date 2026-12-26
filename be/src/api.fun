@@ -132,7 +132,7 @@ handleErrors = <R>(operation: Effect<HttpServerResponse.HttpServerResponse, AppE
 bearerToken = (request: HttpServerRequest.HttpServerRequest): Option<SessionToken> =>
   authorization: JSNullish<String> = request.headers.authorization
   match authorization
-    | Success(header) when header |> startsWith("Token ") =>
+    | Some(header) when header |> startsWith("Token ") =>
         Schema.decodeUnknownOption(SessionToken)(header |> slice(6) |> trim)
     | _ => Option.none()
 

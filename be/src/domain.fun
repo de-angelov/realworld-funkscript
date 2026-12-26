@@ -43,22 +43,7 @@ export schema ArticleRow = {
   authorFollowing: Number
 }
 
-export schema ArticleSummaryRow = {
-  id: ArticleId
-  slug: String
-  title: String
-  description: String
-  createdAt: String
-  updatedAt: String
-  authorId: UserId
-  authorUsername: String
-  authorBio: String
-  authorImage: String
-  tagList: StoredTags
-  favoritesCount: Number
-  favorited: Number
-  authorFollowing: Number
-}
+export schema ArticleSummaryRow = ArticleRow |> omit(["body"])
 
 export schema ProfileRecord = {
   username: String
@@ -89,17 +74,7 @@ export schema ArticleRecord = {
   author: ProfileRecord
 }
 
-export schema ArticleSummary = {
-  slug: String
-  title: String
-  description: String
-  tagList: Array<String>
-  createdAt: String
-  updatedAt: String
-  favorited: Boolean
-  favoritesCount: Number
-  author: ProfileRecord
-}
+export schema ArticleSummary = ArticleRecord |> omit(["id", "body"])
 
 export schema CommentAndViewer = {
   id: CommentId
@@ -156,10 +131,7 @@ export schema UserKey = { id: UserId }
 export schema ArticleKey = { id: ArticleId }
 export schema CommentKey = { id: CommentId }
 
-export schema ArticleOwnership = {
-  id: ArticleId
-  authorId: UserId
-}
+export schema ArticleOwnership = ArticleRow |> pick(["id", "authorId"])
 
 export schema CommentOwnership = {
   id: CommentId
@@ -204,30 +176,27 @@ export validatePasswordText = (text: String, field: String): Effect<String, Vali
 
 export updateRequiredText = (value: JSNullish<String>, current: String, field: String) =>
   match value
-    | Failure(Undefined) => Effect.succeed(current)
-    | Failure(Null) => Effect.fail(ValidationError({ field, message: "can't be blank" }))
-    | Success(text) => validateNonBlank(text, field)
+    | None(Undefined) => Effect.succeed(current)
+    | None(Null) => Effect.fail(ValidationError({ field, message: "can't be blank" }))
+    | Some(text) => validateNonBlank(text, field)
 
 // Decode a required field from an optional/nullable JSON property.
 export requireNonBlank = (value: JSNullish<String>, field: String): Effect<String, ValidationError> =>
   match value
-    | Success(text) => validateNonBlank(text, field)
-    | Failure(Null) => Effect.fail(ValidationError({ field, message: "can't be blank" }))
-    | Failure(Undefined) => Effect.fail(ValidationError({ field, message: "can't be blank" }))
+    | Some(text) => validateNonBlank(text, field)
+    | None => Effect.fail(ValidationError({ field, message: "can't be blank" }))
 
 export requireEmail = (value: JSNullish<String>, field: String): Effect<String, ValidationError> =>
   match value
-    | Success(text) => validateEmailText(text, field)
-    | Failure(Null) => Effect.fail(ValidationError({ field, message: "can't be blank" }))
-    | Failure(Undefined) => Effect.fail(ValidationError({ field, message: "can't be blank" }))
+    | Some(text) => validateEmailText(text, field)
+    | None => Effect.fail(ValidationError({ field, message: "can't be blank" }))
 
 export requirePassword = (value: JSNullish<String>, field: String): Effect<String, ValidationError> =>
   match value
-    | Success(text) => validatePasswordText(text, field)
-    | Failure(Null) => Effect.fail(ValidationError({ field, message: "can't be blank" }))
-    | Failure(Undefined) => Effect.fail(ValidationError({ field, message: "can't be blank" }))
+    | Some(text) => validatePasswordText(text, field)
+    | None => Effect.fail(ValidationError({ field, message: "can't be blank" }))
 
 export requirePresent = (value: JSNullish<String>, field: String): Effect<String, ValidationError> =>
   match value
-    | Success(text) when text #! "" => Effect.succeed(text)
+    | Some(text) when text #! "" => Effect.succeed(text)
     | _ => Effect.fail(ValidationError({ field, message: "can't be blank" }))

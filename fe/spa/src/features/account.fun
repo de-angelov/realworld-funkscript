@@ -13,17 +13,6 @@ schema CurrentUserArgs = {
   token: SessionToken
 }
 
-schema LoginArgs = {
-  email: String
-  password: String
-}
-
-schema RegisterArgs = {
-  username: String
-  email: String
-  password: String
-}
-
 schema UpdateSettingsArgs = {
   token: SessionToken
   username: String
@@ -32,6 +21,10 @@ schema UpdateSettingsArgs = {
   image: String
   password: String
 }
+
+schema RegisterArgs = UpdateSettingsArgs |> pick(["username", "email", "password"])
+
+schema LoginArgs = RegisterArgs |> pick(["email", "password"])
 
 LoadCurrentUser = Command.make("LoadCurrentUser", { args: CurrentUserArgs }, (args) =>
   Effect.flatMap(makeClient, (api) => api.currentUser({ headers: memberHeaders(args.token) }))

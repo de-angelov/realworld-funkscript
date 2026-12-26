@@ -6,35 +6,14 @@ import { SqliteClient } from "@effect/sql-sqlite-node"
 import { ArticleQuery, ArticleOwnership, ArticleRow, ArticleSummaryRow, CommentAndViewer, CommentOwnership, CommentRow, CountRow, ArticleKey, CommentKey, UserKey, ProfileRow, TagRow, UserRow } from "./domain.fun"
 import { DatabaseError } from "./errors.fun"
 
-schema UserUpdate = {
-  id: UserId
-  username: String
-  email: String
-  passwordHash: String
-  bio: String
-  image: String
-}
-
 schema NewSession = {
   token: String
   userId: UserId
 }
 
-export schema NewArticle = {
-  slug: String
-  title: String
-  description: String
-  body: String
-  authorId: UserId
-}
+export schema NewArticle = ArticleRow |> pick(["slug", "title", "description", "body", "authorId"])
 
-export schema ArticleUpdate = {
-  id: ArticleId
-  slug: String
-  title: String
-  description: String
-  body: String
-}
+export schema ArticleUpdate = ArticleRow |> pick(["id", "slug", "title", "description", "body"])
 
 schema SlugRequest = {
   slug: String
@@ -62,10 +41,6 @@ schema ArticleAndViewer = {
 
 schema ArticleIdRequest = {
   articleId: ArticleId
-}
-
-schema TagInput = {
-  name: String
 }
 
 schema ArticleTagLink = {
@@ -97,10 +72,6 @@ schema NewComment = {
   articleId: ArticleId
   authorId: UserId
   body: String
-}
-
-schema CommentIdRequest = {
-  id: CommentId
 }
 
 schema ProfileRequest = {
@@ -293,7 +264,7 @@ export DatabaseLive =
       })
 
       updateUserRow = SqlSchema.void({
-        Request: UserUpdate
+        Request: UserRow
         execute: (req) => sql`
         UPDATE users
         SET username = ${req.username}, email = ${req.email}, password_hash = ${req.passwordHash},
@@ -348,7 +319,7 @@ export DatabaseLive =
       })
 
       insertTagRow = SqlSchema.void({
-        Request: TagInput
+        Request: TagRow
         execute: (req) => sql`INSERT INTO tags (name) VALUES (${req.name}) ON CONFLICT(name) DO NOTHING`
       })
 
@@ -551,7 +522,7 @@ export DatabaseLive =
       })
 
       selectCommentOwnership = SqlSchema.findOneOption({
-        Request: CommentIdRequest
+        Request: CommentKey
         Result: CommentOwnership
         execute: (req) => sql`
         SELECT id, article_id AS articleId, author_id AS authorId FROM comments WHERE id = ${req.id} LIMIT 1
@@ -559,7 +530,7 @@ export DatabaseLive =
       })
 
       deleteCommentRow = SqlSchema.void({
-        Request: CommentIdRequest
+        Request: CommentKey
         execute: (req) => sql`DELETE FROM comments WHERE id = ${req.id}`
       })
 

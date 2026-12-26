@@ -34,8 +34,8 @@ export schema AppRoute = typeof AppRoute["Type"]
 
 numberOr = (value: JSNullish<Number>, fallback: Number): Number =>
   match value
-    | Success(n) => n
-    | Failure(_) => fallback
+    | Some(n) => n
+    | None => fallback
 
 export pageOfRoute = (route: AppRoute): Number =>
   match route

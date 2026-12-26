@@ -13,9 +13,9 @@ invalidCredentials = () => Effect.fail(InvalidCredentials({ message: "invalid" }
 
 updateProfileText = (value: JSNullish<String>, current: String): String =>
   match value
-    | Failure(Undefined) => current
-    | Failure(Null) => ""
-    | Success(text) => text |> trim
+    | None(Undefined) => current
+    | None(Null) => ""
+    | Some(text) => text |> trim
 
 export service Auth = {
   register: (fields: RegisterUserFields) => Effect<AuthSession, AppError>
@@ -110,17 +110,17 @@ export AuthLive =
           effect {
             username <- updateRequiredText(fields.username, user.username, "username")
             email <- match fields.email
-              | Failure(Undefined) => Effect.succeed(user.email)
-              | Failure(Null) => Effect.fail(ValidationError({ field: "email", message: "can't be blank" }))
-              | Success(text) => validateEmailText(text, "email")
+              | None(Undefined) => Effect.succeed(user.email)
+              | None(Null) => Effect.fail(ValidationError({ field: "email", message: "can't be blank" }))
+              | Some(text) => validateEmailText(text, "email")
 
             passwordHash <- match fields.password
-              | Failure(Undefined) => Effect.succeed(user.passwordHash)
-              | Failure(Null) => Effect.fail(ValidationError({
+              | None(Undefined) => Effect.succeed(user.passwordHash)
+              | None(Null) => Effect.fail(ValidationError({
                 field: "password"
                 message: "can't be blank"
               }))
-              | Success(text) =>
+              | Some(text) =>
                   effect {
                     password <- validatePasswordText(text, "password")
                     => hash <- passwords.hash(password)

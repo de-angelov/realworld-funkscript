@@ -140,6 +140,7 @@ fe/
 
 ## Trace an article request
 
+- [Article summaries](be/src/domain.fun) derive their fields from full articles with `pick` and `omit`. Omitting the body keeps the same tag decoder and ID checks for list queries. [Article writes](be/src/database.fun) explicitly select the fields each SQL statement accepts.
 - [Shared ID schemas](common/ids.fun) check positive integer IDs and brand them by resource. Both HTTP interfaces use `commentIdOf` before deleting a comment.
 - [SSR handlers](fe/ssr/web.fun) call service accessors directly. `renderArticle` uses `par (2)` to read the article and comments together. Writes still follow the ownership checks in [the comments service](be/src/comments.fun).
 - [SPA page loading](fe/spa/src/page-load.fun) fetches independent resources in pairs. Each result carries a request ID so revisiting a route ignores late successes and failures. Malformed article lists show an error. A valid empty feed still renders normally.
