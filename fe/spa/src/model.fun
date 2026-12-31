@@ -1,9 +1,9 @@
 // SPA model schema and initial state.
-import { Option, Schema } from "effect"
+import { Option } from "effect"
 import { Component } from "effect/ui"
 import { AppMessage } from "./messages.fun"
 import { AppRoute } from "./routes.fun"
-import { PageData } from "./types.fun"
+import { PageData, RouteValue } from "./types.fun"
 import { SessionToken, User } from "../../../common/contract.fun"
 
 export schema AuthState =
@@ -24,7 +24,7 @@ export tokenOf = (auth: AuthState): Option<SessionToken> =>
     | Guest => Option.none()
 
 export schema AppModel = {
-  route: AppRoute
+  route: RouteValue
   auth: AuthState
   requestId: Number
   pageState: PageState
@@ -48,10 +48,10 @@ export schema AppModel = {
 }
 
 export schema AppProps = {
-  route: AppRoute
+  route: RouteValue
 }
 
-export initialModel = (route: AppRoute): AppModel => ({
+export initialModel = (route: AppRoute): AppModel => {
   route
   auth: CheckingSession
   requestId: 0
@@ -73,30 +73,6 @@ export initialModel = (route: AppRoute): AppModel => ({
   editorTagInput: ""
   editorTags: []
   commentBody: ""
-})
+}
 
 export schema AppUpdate = Component.Update<AppModel, AppMessage, Never, AppProps>
-
-export AppModelSchema = Schema.Struct({
-  route: AppRoute
-  auth: AuthState
-  requestId: Schema.Number
-  pageState: PageState
-  errors: Schema.Array(Schema.String)
-  loginEmail: Schema.String
-  loginPassword: Schema.String
-  registerUsername: Schema.String
-  registerEmail: Schema.String
-  registerPassword: Schema.String
-  settingsUsername: Schema.String
-  settingsEmail: Schema.String
-  settingsBio: Schema.String
-  settingsImage: Schema.String
-  settingsPassword: Schema.String
-  editorTitle: Schema.String
-  editorDescription: Schema.String
-  editorBody: Schema.String
-  editorTagInput: Schema.String
-  editorTags: Schema.Array(Schema.String)
-  commentBody: Schema.String
-})

@@ -1,12 +1,11 @@
-import { Schema } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { fillSettingsFromUser, initApp, updateAccount } from "./features/account.fun"
 import { updateArticle } from "./features/article.fun"
 import { fillEditor, updateEditor } from "./features/editor.fun"
 import { updateSocial } from "./features/social.fun"
-import { AppMessage, AppMessageSchema, ChangedRoute } from "./messages.fun"
-import { AppModel, AppModelSchema, AppProps, AppUpdate, Loading, Loaded, Ready, LoadError } from "./model.fun"
+import { AppMessage, ChangedRoute } from "./messages.fun"
+import { AppModel, AppProps, AppUpdate, Loading, Loaded, Ready, LoadError } from "./model.fun"
 import { loadCommandFor } from "./page-load.fun"
 import { AppRoute, loginCommand, requiresAuth } from "./routes.fun"
 import { PageData } from "./types.fun"
@@ -45,7 +44,11 @@ handleChangedRoute = (step: AppUpdate, route: AppRoute) =>
     | Guest => handleRouteCommand(step, base)
 
 applyPage = (model: AppModel, page: PageData): AppModel =>
-  base: AppModel = { ...model, pageState: Loaded(page), errors: [] }
+  base: AppModel = {
+    ...model
+    pageState: Loaded(page)
+    errors: []
+  }
   => match page
     | EditorData(article) => fillEditor({ ...base, pageState: Ready }, article)
     | _ => base
@@ -65,9 +68,9 @@ export updateApp = (step: AppUpdate, message: AppMessage) =>
 
 export App = Html.component({
   name: "App"
-  props: Schema.Struct({ route: AppRoute })
-  model: AppModelSchema
-  message: AppMessageSchema
+  props: AppProps
+  model: AppModel
+  message: AppMessage
 }).make({
   init: initApp
   update: updateApp
