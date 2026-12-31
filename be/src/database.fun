@@ -11,6 +11,8 @@ schema NewSession = {
   userId: UserId
 }
 
+schema NewUserRow = UserRow |> pick(["username", "email", "passwordHash", "bio", "image"])
+
 export schema NewArticle = ArticleRow |> pick(["slug", "title", "description", "body", "authorId"])
 
 export schema ArticleUpdate = ArticleRow |> pick(["id", "slug", "title", "description", "body"])
@@ -135,7 +137,7 @@ export DatabaseLive =
       _ <- sql`
       PRAGMA foreign_keys = ON
     `
-      |> Effect.mapError(dbError)
+      |> mapError(dbError)
 
       _ <- sql`
       CREATE TABLE IF NOT EXISTS users (
@@ -148,7 +150,7 @@ export DatabaseLive =
         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
       )
     `
-      |> Effect.mapError(dbError)
+      |> mapError(dbError)
 
       _ <- sql`
       CREATE TABLE IF NOT EXISTS sessions (
@@ -157,7 +159,7 @@ export DatabaseLive =
         expires_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+7 days'))
       )
     `
-      |> Effect.mapError(dbError)
+      |> mapError(dbError)
 
       _ <- sql`
       CREATE TABLE IF NOT EXISTS articles (
@@ -171,7 +173,7 @@ export DatabaseLive =
         updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
       )
     `
-      |> Effect.mapError(dbError)
+      |> mapError(dbError)
 
       _ <- sql`
       CREATE TABLE IF NOT EXISTS tags (
@@ -179,7 +181,7 @@ export DatabaseLive =
         name TEXT NOT NULL UNIQUE
       )
     `
-      |> Effect.mapError(dbError)
+      |> mapError(dbError)
 
       _ <- sql`
       CREATE TABLE IF NOT EXISTS article_tags (
@@ -188,7 +190,7 @@ export DatabaseLive =
         PRIMARY KEY (article_id, tag_id)
       )
     `
-      |> Effect.mapError(dbError)
+      |> mapError(dbError)
 
       _ <- sql`
       CREATE TABLE IF NOT EXISTS favorites (
@@ -197,7 +199,7 @@ export DatabaseLive =
         PRIMARY KEY (user_id, article_id)
       )
     `
-      |> Effect.mapError(dbError)
+      |> mapError(dbError)
 
       _ <- sql`
       CREATE TABLE IF NOT EXISTS follows (
@@ -206,7 +208,7 @@ export DatabaseLive =
         PRIMARY KEY (follower_id, following_id)
       )
     `
-      |> Effect.mapError(dbError)
+      |> mapError(dbError)
 
       _ <- sql`
       CREATE TABLE IF NOT EXISTS comments (
@@ -218,7 +220,7 @@ export DatabaseLive =
         updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
       )
     `
-      |> Effect.mapError(dbError)
+      |> mapError(dbError)
 
       selectUserByEmail = SqlSchema.findOneOption({
         Request: Schema.String
@@ -248,13 +250,7 @@ export DatabaseLive =
       })
 
       insertUserRow = SqlSchema.findOne({
-        Request: Schema.Struct({
-          username: Schema.String
-          email: Schema.String
-          passwordHash: Schema.String
-          bio: Schema.String
-          image: Schema.String
-        })
+        Request: NewUserRow
         Result: UserKey
         execute: (req) => sql`
         INSERT INTO users (username, email, password_hash, bio, image)
@@ -589,11 +585,16 @@ export DatabaseLive =
           })
           |> mapError(dbError)
         findArticleBySlug: (slug, viewerId) =>
-          selectArticleBySlug({ slug, viewerId: sqlViewerId(viewerId) }) |> mapError(dbError)
+          selectArticleBySlug({ slug, viewerId: sqlViewerId(viewerId) })
+          |> mapError(dbError)
         findArticleOwnership: (slug) =>
           selectArticleOwnership(slug) |> mapError(dbError)
         listArticles: (viewerId, query) =>
-          selectArticleList({ ...query, viewerId: sqlViewerId(viewerId) }) |> mapError(dbError)
+          selectArticleList({
+            ...query
+            viewerId: sqlViewerId(viewerId)
+          })
+          |> mapError(dbError)
         countArticles: (filter) =>
           selectArticleCount(filter)
           |> map((row) => row.count)
@@ -629,13 +630,15 @@ export DatabaseLive =
           |> map((rows) => rows |> map((row) => row.name))
           |> mapError(dbError)
         findProfileByUsername: (username, viewerId) =>
-          selectProfileByUsername({ username, viewerId: sqlViewerId(viewerId) }) |> mapError(dbError)
+          selectProfileByUsername({ username, viewerId: sqlViewerId(viewerId) })
+          |> mapError(dbError)
         followUser: (followerId, followingId) =>
           insertFollowRow({ followerId, followingId }) |> mapError(dbError)
         unfollowUser: (followerId, followingId) =>
           deleteFollowRow({ followerId, followingId }) |> mapError(dbError)
         listComments: (articleId, viewerId) =>
-          selectComments({ articleId, viewerId: sqlViewerId(viewerId) }) |> mapError(dbError)
+          selectComments({ articleId, viewerId: sqlViewerId(viewerId) })
+          |> mapError(dbError)
         insertComment: (articleId, authorId, body) =>
           insertCommentRow({
             articleId
