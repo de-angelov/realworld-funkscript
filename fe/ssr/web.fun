@@ -141,11 +141,11 @@ handleWebErrors = <R>(operation: Effect<HttpServerResponse.HttpServerResponse, A
 renderArticle = (slug: String, viewer: Option<UserRow>, errors: Array<String>) =>
   effect {
     id = viewerIdOf(viewer)
-    { article, comments } <- par (2) {
+    loaded <- par (2) {
       article <- Articles.get(slug, id)
       comments <- Comments.list(slug, id)
     }
-    => htmlResponse(articlePage(viewer, article, comments, errors))
+    => htmlResponse(articlePage(viewer, loaded.article, loaded.comments, errors))
   }
 
 // --- Home and tags ---

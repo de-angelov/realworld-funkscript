@@ -1,3 +1,4 @@
+import { Schema } from "effect"
 import { CommentId } from "../../../common/ids.fun"
 import { AppRoute } from "./routes.fun"
 import { Article, Comment, Profile, User } from "../../../common/contract.fun"
@@ -54,3 +55,14 @@ export schema AppMessage =
   | ArticleEvent(message: ArticleMessage)
   | SocialEvent(message: SocialMessage)
   | Ignored
+
+export AppMessageSchema = Schema.Union([
+  Schema.TaggedStruct("ChangedRoute", { route: AppRoute })
+  Schema.TaggedStruct("PageLoaded", { requestId: Schema.Number, page: PageData })
+  Schema.TaggedStruct("PageFailed", { requestId: Schema.Number, message: Schema.String })
+  Schema.TaggedStruct("AccountEvent", { message: AccountMessage })
+  Schema.TaggedStruct("EditorEvent", { message: EditorMessage })
+  Schema.TaggedStruct("ArticleEvent", { message: ArticleMessage })
+  Schema.TaggedStruct("SocialEvent", { message: SocialMessage })
+  Schema.TaggedStruct("Ignored", {})
+])

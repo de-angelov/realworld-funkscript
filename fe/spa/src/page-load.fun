@@ -27,7 +27,7 @@ loadFeed = (id: Number, token: Option<SessionToken>, feed: Feed, offset: Number)
       | Global => api.listArticles({ headers, query })
       | Following(session) => api.feed({ headers: memberHeaders(session), query })
       | Tagged(tag) => api.listArticles({ headers, query: { ...query, tag } })
-    { list, tags } <- par (2) {
+    loaded <- par (2) {
       list <- articles
       // Tags are optional navigation. A missing feed is a page error.
       tags <- api.tags() |> Effect.match({
@@ -35,7 +35,7 @@ loadFeed = (id: Number, token: Option<SessionToken>, feed: Feed, offset: Number)
         onSuccess: (response) => response.tags
       })
     }
-    => PageLoaded(id, FeedData(list, tags))
+    => PageLoaded(id, FeedData(loaded.list, loaded.tags))
   }
   |> Effect.catch((cause) => Effect.sync(() => PageFailed(id, errorMessage(cause))))
 
@@ -43,11 +43,11 @@ loadArticle = (id: Number, token: Option<SessionToken>, slug: String): Effect<Ap
   request = { headers: viewerHeaders(token), params: { slug } }
   => effect {
     api <- makeClient
-    { detail, discussion } <- par (2) {
+    loaded <- par (2) {
       detail <- api.getArticle(request)
       discussion <- api.listComments(request)
     }
-    => PageLoaded(id, ArticleData(detail.article, discussion.comments))
+    => PageLoaded(id, ArticleData(loaded.detail.article, loaded.discussion.comments))
   }
   |> Effect.catch((cause) => Effect.sync(() => PageFailed(id, errorMessage(cause))))
 
@@ -60,11 +60,11 @@ loadProfile = (id: Number, token: Option<SessionToken>, username: String, tab: P
     | "favorited" => { favorited: username, limit: 10, offset }
   => effect {
     api <- makeClient
-    { detail, list } <- par (2) {
+    loaded <- par (2) {
       detail <- api.getProfile({ headers, params: { username } })
       list <- api.listArticles({ headers, query })
     }
-    => PageLoaded(id, ProfileData(detail.profile, list))
+    => PageLoaded(id, ProfileData(loaded.detail.profile, loaded.list))
   }
   |> Effect.catch((cause) => Effect.sync(() => PageFailed(id, errorMessage(cause))))
 

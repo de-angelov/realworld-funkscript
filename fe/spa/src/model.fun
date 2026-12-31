@@ -1,5 +1,5 @@
 // SPA model schema and initial state.
-import { Option } from "effect"
+import { Option, Schema } from "effect"
 import { Component } from "effect/ui"
 import { AppMessage } from "./messages.fun"
 import { AppRoute } from "./routes.fun"
@@ -76,3 +76,27 @@ export initialModel = (route: AppRoute): AppModel => ({
 })
 
 export schema AppUpdate = Component.Update<AppModel, AppMessage, Never, AppProps>
+
+export AppModelSchema = Schema.Struct({
+  route: AppRoute
+  auth: AuthState
+  requestId: Schema.Number
+  pageState: PageState
+  errors: Schema.Array(Schema.String)
+  loginEmail: Schema.String
+  loginPassword: Schema.String
+  registerUsername: Schema.String
+  registerEmail: Schema.String
+  registerPassword: Schema.String
+  settingsUsername: Schema.String
+  settingsEmail: Schema.String
+  settingsBio: Schema.String
+  settingsImage: Schema.String
+  settingsPassword: Schema.String
+  editorTitle: Schema.String
+  editorDescription: Schema.String
+  editorBody: Schema.String
+  editorTagInput: Schema.String
+  editorTags: Schema.Array(Schema.String)
+  commentBody: Schema.String
+})

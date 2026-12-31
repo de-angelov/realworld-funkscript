@@ -1,11 +1,12 @@
+import { Schema } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { fillSettingsFromUser, initApp, updateAccount } from "./features/account.fun"
 import { updateArticle } from "./features/article.fun"
 import { fillEditor, updateEditor } from "./features/editor.fun"
 import { updateSocial } from "./features/social.fun"
-import { AppMessage, ChangedRoute } from "./messages.fun"
-import { AppModel, AppProps, AppUpdate, Loading, Loaded, Ready, LoadError } from "./model.fun"
+import { AppMessage, AppMessageSchema, ChangedRoute } from "./messages.fun"
+import { AppModel, AppModelSchema, AppProps, AppUpdate, Loading, Loaded, Ready, LoadError } from "./model.fun"
 import { loadCommandFor } from "./page-load.fun"
 import { AppRoute, loginCommand, requiresAuth } from "./routes.fun"
 import { PageData } from "./types.fun"
@@ -56,17 +57,17 @@ export updateApp = (step: AppUpdate, message: AppMessage) =>
     | PageLoaded(_, _) => step.model
     | PageFailed(id, failure) when id #= step.model.requestId => step.evolve({ pageState: LoadError(failure) })
     | PageFailed(_, _) => step.model
-    | AccountEvent(message) => updateAccount(step, message)
-    | EditorEvent(message) => updateEditor(step, message)
-    | ArticleEvent(message) => updateArticle(step, message)
-    | SocialEvent(message) => updateSocial(step, message)
+    | AccountEvent(event) => updateAccount(step, event)
+    | EditorEvent(event) => updateEditor(step, event)
+    | ArticleEvent(event) => updateArticle(step, event)
+    | SocialEvent(event) => updateSocial(step, event)
     | Ignored => step.model
 
 export App = Html.component({
   name: "App"
-  props: AppProps
-  model: AppModel
-  message: AppMessage
+  props: Schema.Struct({ route: AppRoute })
+  model: AppModelSchema
+  message: AppMessageSchema
 }).make({
   init: initApp
   update: updateApp
