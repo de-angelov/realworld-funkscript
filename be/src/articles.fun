@@ -4,7 +4,7 @@ import { Clock, Effect, Option } from "effect"
 import { Database, DatabaseLive } from "./database.fun"
 import { ArticleListResult, ArticleQuery, ArticleRecord, ArticleRow, ArticleSummary, ArticleSummaryRow, ProfileRecord, UserRow, requireNonBlank, slugify, updateRequiredText } from "./domain.fun"
 import { ArticleFields } from "../../common/contract.fun"
-import { requireResource, AppError, Forbidden, NotFound, ValidationError } from "./errors.fun"
+import { requireResource, AppError, Forbidden, ValidationError } from "./errors.fun"
 
 toAuthor = (username: String, bio: String, image: String, following: Number): ProfileRecord => ({
   username
@@ -65,14 +65,15 @@ export ArticlesLive =
           => toRecord(row)
         }
 
-      requireOwned = (user: UserRow, slug: String) =>
+      requireArticle = (slug: String) =>
         effect {
           found <- database.findArticleOwnership(slug)
-          => owned <- match found
-            | None => Effect.fail(NotFound({ resource: "article" }))
-            | Some(value) when value.authorId #! user.id => Effect.fail(Forbidden({ resource: "article" }))
-            | Some(value) => Effect.succeed(value)
+          => owned <- found |> requireResource("article")
         }
+
+      requireOwned = (user: UserRow, slug: String) =>
+        requireArticle(slug)
+        |> filterOrFail((value) => value.authorId #= user.id, () => Forbidden({ resource: "article" }))
 
       uniqueSlug = (title: String) =>
         effect {
@@ -147,16 +148,14 @@ export ArticlesLive =
 
         favorite: (userId, slug) =>
           effect {
-            found <- database.findArticleOwnership(slug)
-            owned <- found |> requireResource("article")
+            owned <- requireArticle(slug)
             _ <- database.favoriteArticle(userId, owned.id)
             => record <- loadArticle(slug, Option.some(userId))
           }
 
         unfavorite: (userId, slug) =>
           effect {
-            found <- database.findArticleOwnership(slug)
-            owned <- found |> requireResource("article")
+            owned <- requireArticle(slug)
             _ <- database.unfavoriteArticle(userId, owned.id)
             => record <- loadArticle(slug, Option.some(userId))
           }

@@ -153,6 +153,39 @@ clampOffset = (value: String) =>
     | parsed < 0 => 0
     | _ => parsed
 
+// --- Request helpers ---
+
+requireSession =
+  effect {
+    request <- HttpServerRequest.HttpServerRequest
+    token <- Effect.fromOption(bearerToken(request), () => Unauthorized({ message: "is missing" }))
+    user <- Auth.requireUser(Option.some(token))
+    => { user, token }
+  }
+
+currentMember =
+  effect {
+    request <- HttpServerRequest.HttpServerRequest
+    => user <- Auth.requireUser(bearerToken(request))
+  }
+
+currentViewerId =
+  effect {
+    request <- HttpServerRequest.HttpServerRequest
+    viewer <- Auth.optionalUser(bearerToken(request))
+    => viewerIdOf(viewer)
+  }
+
+slugParam =
+  HttpRouter.schemaPathParams(SlugParams)
+  |> map((params) => params.slug)
+  |> mapError(invalidParams)
+
+usernameParam =
+  HttpRouter.schemaPathParams(UsernameParams)
+  |> map((params) => params.username)
+  |> mapError(invalidParams)
+
 // --- Users and authentication ---
 
 registerHandler =
@@ -173,21 +206,17 @@ loginHandler =
 
 currentUserHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    token <- Effect.fromOption(bearerToken(request), () => Unauthorized({ message: "is missing" }))
-    user <- Auth.requireUser(Option.some(token))
-    => jsonResponse(userJson(user, token), 200)
+    session <- requireSession
+    => jsonResponse(userJson(session.user, session.token), 200)
   }
   |> handleErrors
 
 updateUserHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    token <- Effect.fromOption(bearerToken(request), () => Unauthorized({ message: "is missing" }))
-    user <- Auth.requireUser(Option.some(token))
+    session <- requireSession
     body <- HttpServerRequest.schemaBodyJson(UpdateUserBody) |> mapError(invalidBody)
-    updated <- Auth.updateUser(user, body.user)
-    => jsonResponse(userJson(updated, token), 200)
+    updated <- Auth.updateUser(session.user, body.user)
+    => jsonResponse(userJson(updated, session.token), 200)
   }
   |> handleErrors
 
@@ -195,30 +224,27 @@ updateUserHandler =
 
 getProfileHandler =
   effect {
-    params <- HttpRouter.schemaPathParams(UsernameParams) |> mapError(invalidParams)
-    request <- HttpServerRequest.HttpServerRequest
-    viewer <- Auth.optionalUser(bearerToken(request))
-    profile <- Profiles.get(params.username, viewerIdOf(viewer))
+    username <- usernameParam
+    viewerId <- currentViewerId
+    profile <- Profiles.get(username, viewerId)
     => jsonResponse(profileJson(profile), 200)
   }
   |> handleErrors
 
 followProfileHandler =
   effect {
-    params <- HttpRouter.schemaPathParams(UsernameParams) |> mapError(invalidParams)
-    request <- HttpServerRequest.HttpServerRequest
-    user <- Auth.requireUser(bearerToken(request))
-    profile <- Profiles.follow(params.username, user.id)
+    username <- usernameParam
+    user <- currentMember
+    profile <- Profiles.follow(username, user.id)
     => jsonResponse(profileJson(profile), 200)
   }
   |> handleErrors
 
 unfollowProfileHandler =
   effect {
-    params <- HttpRouter.schemaPathParams(UsernameParams) |> mapError(invalidParams)
-    request <- HttpServerRequest.HttpServerRequest
-    user <- Auth.requireUser(bearerToken(request))
-    profile <- Profiles.unfollow(params.username, user.id)
+    username <- usernameParam
+    user <- currentMember
+    profile <- Profiles.unfollow(username, user.id)
     => jsonResponse(profileJson(profile), 200)
   }
   |> handleErrors
@@ -227,11 +253,9 @@ unfollowProfileHandler =
 
 listArticlesHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    viewer <- Auth.optionalUser(bearerToken(request))
-    query <- HttpServerRequest.schemaSearchParams(ArticleListQuery)
-    |> mapError(invalidParams)
-    result <- Articles.list(viewerIdOf(viewer), {
+    viewerId <- currentViewerId
+    query <- HttpServerRequest.schemaSearchParams(ArticleListQuery) |> mapError(invalidParams)
+    result <- Articles.list(viewerId, {
       tag: query.tag
       author: query.author
       favorited: query.favorited
@@ -244,8 +268,7 @@ listArticlesHandler =
 
 feedHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    user <- Auth.requireUser(bearerToken(request))
+    user <- currentMember
     query <- HttpServerRequest.schemaSearchParams(FeedQuery) |> mapError(invalidParams)
     result <- Articles.feed(user.id, clampLimit(query.limit), clampOffset(query.offset))
     => jsonResponse(articleListJson(result.articles, result.articlesCount), 200)
@@ -254,8 +277,7 @@ feedHandler =
 
 createArticleHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    user <- Auth.requireUser(bearerToken(request))
+    user <- currentMember
     body <- HttpServerRequest.schemaBodyJson(ArticleBody) |> mapError(invalidBody)
     article <- Articles.create(user, body.article)
     => jsonResponse(articleJson(article), 201)
@@ -264,51 +286,46 @@ createArticleHandler =
 
 getArticleHandler =
   effect {
-    params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
-    request <- HttpServerRequest.HttpServerRequest
-    viewer <- Auth.optionalUser(bearerToken(request))
-    article <- Articles.get(params.slug, viewerIdOf(viewer))
+    slug <- slugParam
+    viewerId <- currentViewerId
+    article <- Articles.get(slug, viewerId)
     => jsonResponse(articleJson(article), 200)
   }
   |> handleErrors
 
 updateArticleHandler =
   effect {
-    params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
-    request <- HttpServerRequest.HttpServerRequest
-    user <- Auth.requireUser(bearerToken(request))
+    slug <- slugParam
+    user <- currentMember
     body <- HttpServerRequest.schemaBodyJson(ArticleBody) |> mapError(invalidBody)
-    article <- Articles.update(user, params.slug, body.article)
+    article <- Articles.update(user, slug, body.article)
     => jsonResponse(articleJson(article), 200)
   }
   |> handleErrors
 
 deleteArticleHandler =
   effect {
-    params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
-    request <- HttpServerRequest.HttpServerRequest
-    user <- Auth.requireUser(bearerToken(request))
-    _ <- Articles.remove(user, params.slug)
+    slug <- slugParam
+    user <- currentMember
+    _ <- Articles.remove(user, slug)
     => emptyResponse()
   }
   |> handleErrors
 
 favoriteHandler =
   effect {
-    params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
-    request <- HttpServerRequest.HttpServerRequest
-    user <- Auth.requireUser(bearerToken(request))
-    article <- Articles.favorite(user.id, params.slug)
+    slug <- slugParam
+    user <- currentMember
+    article <- Articles.favorite(user.id, slug)
     => jsonResponse(articleJson(article), 200)
   }
   |> handleErrors
 
 unfavoriteHandler =
   effect {
-    params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
-    request <- HttpServerRequest.HttpServerRequest
-    user <- Auth.requireUser(bearerToken(request))
-    article <- Articles.unfavorite(user.id, params.slug)
+    slug <- slugParam
+    user <- currentMember
+    article <- Articles.unfavorite(user.id, slug)
     => jsonResponse(articleJson(article), 200)
   }
   |> handleErrors
@@ -324,22 +341,20 @@ tagsHandler =
 
 listCommentsHandler =
   effect {
-    params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
-    request <- HttpServerRequest.HttpServerRequest
-    viewer <- Auth.optionalUser(bearerToken(request))
-    comments <- Comments.list(params.slug, viewerIdOf(viewer))
+    slug <- slugParam
+    viewerId <- currentViewerId
+    comments <- Comments.list(slug, viewerId)
     => jsonResponse(commentsResponseJson(comments), 200)
   }
   |> handleErrors
 
 createCommentHandler =
   effect {
-    params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
-    request <- HttpServerRequest.HttpServerRequest
-    user <- Auth.requireUser(bearerToken(request))
+    slug <- slugParam
+    user <- currentMember
     body <- HttpServerRequest.schemaBodyJson(NewCommentBody) |> mapError(invalidBody)
     bodyField: JSNullish<String> = body.comment.body
-    comment <- Comments.create(user, params.slug, bodyField)
+    comment <- Comments.create(user, slug, bodyField)
     => jsonResponse(commentResponseJson(comment), 201)
   }
   |> handleErrors
@@ -347,8 +362,7 @@ createCommentHandler =
 deleteCommentHandler =
   effect {
     params <- HttpRouter.schemaPathParams(CommentParams) |> mapError(invalidParams)
-    request <- HttpServerRequest.HttpServerRequest
-    user <- Auth.requireUser(bearerToken(request))
+    user <- currentMember
     commentId <- commentIdOf(params.id)
     _ <- Comments.remove(user, params.slug, commentId)
     => emptyResponse()

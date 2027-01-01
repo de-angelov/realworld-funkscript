@@ -1,7 +1,6 @@
-import { Effect } from "effect"
 import { CommentId } from "../../../../common/ids.fun"
 import { Command } from "effect/ui"
-import { makeClient, errorMessage, memberHeaders } from "../api.fun"
+import { callApi, memberHeaders } from "../api.fun"
 import { ArticleActionFailed, ArticleDeleted, ArticleEvent, ArticleMessage, CommentAdded, CommentDeleted } from "../messages.fun"
 import { ArticleData } from "../types.fun"
 import { AppUpdate, Loaded, tokenOf } from "../model.fun"
@@ -26,27 +25,27 @@ schema DeleteCommentArgs = {
 }
 
 DeleteArticle = Command.make("DeleteArticle", { args: DeleteArticleArgs }, (args) =>
-  Effect.flatMap(makeClient, (api) => api.deleteArticle({ headers: memberHeaders(args.token), params: { slug: args.slug } }))
-  |> Effect.match({
-    onFailure: (cause) => ArticleEvent(ArticleActionFailed(errorMessage(cause)))
-    onSuccess: (_) => ArticleEvent(ArticleDeleted)
-  })
+  callApi(
+    (api) => api.deleteArticle({ headers: memberHeaders(args.token), params: { slug: args.slug } }),
+    (_) => ArticleEvent(ArticleDeleted),
+    (message) => ArticleEvent(ArticleActionFailed(message))
+  )
 )
 
 AddComment = Command.make("AddComment", { args: AddCommentArgs }, (args) =>
-  Effect.flatMap(makeClient, (api) => api.createComment({ headers: memberHeaders(args.token), params: { slug: args.slug }, payload: { comment: { body: args.body } } }))
-  |> Effect.match({
-    onFailure: (cause) => ArticleEvent(ArticleActionFailed(errorMessage(cause)))
-    onSuccess: (response) => ArticleEvent(CommentAdded(args.slug, response.comment))
-  })
+  callApi(
+    (api) => api.createComment({ headers: memberHeaders(args.token), params: { slug: args.slug }, payload: { comment: { body: args.body } } }),
+    (response) => ArticleEvent(CommentAdded(args.slug, response.comment)),
+    (message) => ArticleEvent(ArticleActionFailed(message))
+  )
 )
 
 DeleteComment = Command.make("DeleteComment", { args: DeleteCommentArgs }, (args) =>
-  Effect.flatMap(makeClient, (api) => api.deleteComment({ headers: memberHeaders(args.token), params: { slug: args.slug, id: args.id } }))
-  |> Effect.match({
-    onFailure: (cause) => ArticleEvent(ArticleActionFailed(errorMessage(cause)))
-    onSuccess: (_) => ArticleEvent(CommentDeleted(args.slug, args.id))
-  })
+  callApi(
+    (api) => api.deleteComment({ headers: memberHeaders(args.token), params: { slug: args.slug, id: args.id } }),
+    (_) => ArticleEvent(CommentDeleted(args.slug, args.id)),
+    (message) => ArticleEvent(ArticleActionFailed(message))
+  )
 )
 
 handleCommentAdded = (step: AppUpdate, slug: String, comment: Comment) =>

@@ -1,6 +1,5 @@
-import { Effect, Option } from "effect"
 import { Command } from "effect/ui"
-import { makeClient, errorMessage, memberHeaders } from "../api.fun"
+import { ConduitClient, callApi, memberHeaders } from "../api.fun"
 import { ArticleFailed, ArticleSaved, EditorEvent, EditorField, EditorMessage } from "../messages.fun"
 import { AppModel, AppUpdate, Loading } from "../model.fun"
 import { articleCommand } from "../routes.fun"
@@ -27,15 +26,15 @@ SaveArticle = Command.make("SaveArticle", { args: SaveArticleArgs }, (args) =>
     body: args.body
     tagList: args.tagList
   } }
-  => Effect.flatMap(makeClient, (api) =>
+  send = (api: ConduitClient) =>
     match args.target
       | CreateArticle => api.createArticle({ headers, payload })
       | UpdateArticle(slug) => api.updateArticle({ headers, params: { slug }, payload })
+  => callApi(
+    send,
+    (response) => EditorEvent(ArticleSaved(response.article)),
+    (message) => EditorEvent(ArticleFailed(message))
   )
-  |> Effect.match({
-    onFailure: (cause) => EditorEvent(ArticleFailed(errorMessage(cause)))
-    onSuccess: (response) => EditorEvent(ArticleSaved(response.article))
-  })
 )
 
 parseTagInput = (raw: String): Array<String> =>
@@ -96,7 +95,7 @@ export fillEditor = (model: AppModel, article: Article): AppModel => ({
   ...model
   editorTitle: article.title
   editorDescription: article.description
-  editorBody: Option.getOrElse(article.body, () => "")
+  editorBody: article.body |> getOrElse(() => "")
   editorTagInput: ""
   editorTags: article.tagList
 })

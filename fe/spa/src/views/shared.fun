@@ -1,4 +1,3 @@
-import { Option } from "effect"
 import { Html } from "effect/ui/html"
 import { AppMessage, ClickedFavorite, ClickedFollow, SocialEvent } from "../messages.fun"
 import { AppModel } from "../model.fun"
@@ -8,7 +7,7 @@ import { Article } from "../../../../common/contract.fun"
 export schema AppH = Html.H<AppMessage>
 
 export avatarSrc = (source: Option<String>): String =>
-  image = Option.getOrElse(source, () => "/default-avatar.svg")
+  image = source |> getOrElse(() => "/default-avatar.svg")
   absolute = (image |> startsWith("http://")) or (image |> startsWith("https://"))
   local = image |> startsWith("/")
   valid = absolute or local

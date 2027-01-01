@@ -1,7 +1,7 @@
 import { Effect, Option } from "effect"
 import { Command } from "effect/ui"
 import { SessionToken } from "../../../common/contract.fun"
-import { makeClient, errorMessage, memberHeaders, viewerHeaders } from "./api.fun"
+import { ConduitClient, callApi, makeClient, errorMessage, memberHeaders, viewerHeaders } from "./api.fun"
 import { AppMessage, Ignored, PageFailed, PageLoaded } from "./messages.fun"
 import { AppModel, AuthState, tokenOf } from "./model.fun"
 import { AppRoute, isFollowingFeed, pageOfRoute } from "./routes.fun"
@@ -18,6 +18,23 @@ schema Feed =
   | Following(token: SessionToken)
   | Tagged(tag: String)
 
+recoverPage = <E>(id: Number) => (operation: Effect<AppMessage, E>): Effect<AppMessage> =>
+  effect {
+    outcome <- operation |> result
+    => match outcome
+      | Success({ success }) => success
+      | Failure({ failure }) => PageFailed(id, errorMessage(failure))
+  }
+
+// Tags are optional navigation. A missing feed is a page error.
+loadOptionalTags = (api: ConduitClient): Effect<Array<String>> =>
+  effect {
+    outcome <- api.tags() |> Effect.result
+    => match outcome
+      | Success({ success }) => success.tags
+      | Failure(_) => []
+  }
+
 loadFeed = (id: Number, token: Option<SessionToken>, feed: Feed, offset: Number): Effect<AppMessage> =>
   query = { limit: 10, offset }
   headers = viewerHeaders(token)
@@ -29,15 +46,11 @@ loadFeed = (id: Number, token: Option<SessionToken>, feed: Feed, offset: Number)
       | Tagged(tag) => api.listArticles({ headers, query: { ...query, tag } })
     loaded <- par (2) {
       list <- articles
-      // Tags are optional navigation. A missing feed is a page error.
-      tags <- api.tags() |> Effect.match({
-        onFailure: (_) => []
-        onSuccess: (response) => response.tags
-      })
+      tags <- loadOptionalTags(api)
     }
     => PageLoaded(id, FeedData(loaded.list, loaded.tags))
   }
-  |> Effect.catch((cause) => Effect.sync(() => PageFailed(id, errorMessage(cause))))
+  |> recoverPage(id)
 
 loadArticle = (id: Number, token: Option<SessionToken>, slug: String): Effect<AppMessage> =>
   request = { headers: viewerHeaders(token), params: { slug } }
@@ -49,7 +62,7 @@ loadArticle = (id: Number, token: Option<SessionToken>, slug: String): Effect<Ap
     }
     => PageLoaded(id, ArticleData(loaded.detail.article, loaded.discussion.comments))
   }
-  |> Effect.catch((cause) => Effect.sync(() => PageFailed(id, errorMessage(cause))))
+  |> recoverPage(id)
 
 schema ProfileTab = "author" | "favorited"
 
@@ -66,7 +79,7 @@ loadProfile = (id: Number, token: Option<SessionToken>, username: String, tab: P
     }
     => PageLoaded(id, ProfileData(loaded.detail.profile, loaded.list))
   }
-  |> Effect.catch((cause) => Effect.sync(() => PageFailed(id, errorMessage(cause))))
+  |> recoverPage(id)
 
 export loadPage = (args: LoadPageArgs): Effect<AppMessage> =>
   route = args.route
@@ -76,16 +89,16 @@ export loadPage = (args: LoadPageArgs): Effect<AppMessage> =>
   => match route
     | Home(_) when isFollowingFeed(route) => match token
       | Some(session) => loadFeed(id, token, Following(session), offset)
-      | None => Effect.sync(() => PageFailed(id, "Sign in to view your feed."))
+      | None => PageFailed(id, "Sign in to view your feed.") |>> sync
     | Home(_) => loadFeed(id, token, Global, offset)
     | Tag({ params }) => loadFeed(id, token, Tagged(params.tag), offset)
     | Article({ params }) => loadArticle(id, token, params.slug)
     | EditArticle({ params }) =>
-        Effect.flatMap(makeClient, (api) => api.getArticle({ headers: viewerHeaders(token), params: { slug: params.slug } }))
-        |> Effect.match({
-          onSuccess: (response) => PageLoaded(id, EditorData(response.article))
-          onFailure: (cause) => PageFailed(id, errorMessage(cause))
-        })
+        callApi(
+          (api) => api.getArticle({ headers: viewerHeaders(token), params: { slug: params.slug } }),
+          (response) => PageLoaded(id, EditorData(response.article)),
+          (message) => PageFailed(id, message)
+        )
     | Profile({ params }) => loadProfile(id, token, params.username, "author", offset)
     | Favorites({ params }) => loadProfile(id, token, params.username, "favorited", offset)
     | Login | Register | Editor | Settings | NotFound => Effect.succeed(Ignored)

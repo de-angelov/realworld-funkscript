@@ -1,5 +1,5 @@
 // Domain records and boundary schemas for the Conduit API.
-import { Option, Schema } from "effect"
+import { Schema } from "effect"
 import { NotFound, ValidationError } from "./errors.fun"
 import { SessionToken } from "../../common/contract.fun"
 import { ArticleId, CommentId, UserId } from "../../common/ids.fun"
@@ -160,18 +160,14 @@ export validateNonBlank = (text: String, field: String): Effect<String, Validati
   |> mapError(() => ValidationError({ field, message: "can't be blank" }))
 
 export validateEmailText = (text: String, field: String): Effect<String, ValidationError> =>
-  effect {
-    trimmed <- validateNonBlank(text, field)
-    => value <- match trimmed |> isValidEmail
-      | true => Effect.succeed(trimmed)
-      | false => Effect.fail(ValidationError({ field, message: "is invalid" }))
-  }
+  validateNonBlank(text, field)
+  |> filterOrFail(isValidEmail, () => ValidationError({ field, message: "is invalid" }))
 
 export validatePasswordText = (text: String, field: String): Effect<String, ValidationError> =>
   match
     | text #= "" => Effect.fail(ValidationError({ field, message: "can't be blank" }))
-    | (text |> String.length) < 8 => Effect.fail(ValidationError({ field, message: "is too short" }))
-    | (text |> String.length) > 128 => Effect.fail(ValidationError({ field, message: "is too long" }))
+    | (text |> length) < 8 => Effect.fail(ValidationError({ field, message: "is too short" }))
+    | (text |> length) > 128 => Effect.fail(ValidationError({ field, message: "is too long" }))
     | _ => Effect.succeed(text)
 
 export updateRequiredText = (value: JSNullish<String>, current: String, field: String) =>

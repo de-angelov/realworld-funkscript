@@ -1,5 +1,4 @@
 // Password hashing through Effect's crypto services (PBKDF2-SHA256).
-import { Effect } from "effect"
 import { Digest, Kdf, SecureRandom } from "effect/crypto"
 import { NodeCrypto } from "@effect/platform-node"
 import { Hex } from "effect/encoding"

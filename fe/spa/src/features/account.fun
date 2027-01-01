@@ -1,6 +1,5 @@
-import { Effect, Option } from "effect"
 import { Command, Component } from "effect/ui"
-import { makeClient, errorMessage, memberHeaders, clearStoredToken, readStoredToken, storeToken } from "../api.fun"
+import { callApi, memberHeaders, clearStoredToken, readStoredToken, storeToken } from "../api.fun"
 import { AccountEvent, AccountField, AccountMessage, AppMessage, AuthFailed, AuthSucceeded, CurrentUserFailed, CurrentUserLoaded, SettingsFailed, SettingsSucceeded } from "../messages.fun"
 import { AppModel, AppProps, AppUpdate, initialModel, Guest, SignedIn, Ready, Loading, tokenOf } from "../model.fun"
 import { loadCommandFor } from "../page-load.fun"
@@ -27,27 +26,27 @@ schema RegisterArgs = UpdateSettingsArgs |> pick(["username", "email", "password
 schema LoginArgs = RegisterArgs |> pick(["email", "password"])
 
 LoadCurrentUser = Command.make("LoadCurrentUser", { args: CurrentUserArgs }, (args) =>
-  Effect.flatMap(makeClient, (api) => api.currentUser({ headers: memberHeaders(args.token) }))
-  |> Effect.match({
-    onFailure: (_) => AccountEvent(CurrentUserFailed)
-    onSuccess: (response) => AccountEvent(CurrentUserLoaded(response.user))
-  })
+  callApi(
+    (api) => api.currentUser({ headers: memberHeaders(args.token) }),
+    (response) => AccountEvent(CurrentUserLoaded(response.user)),
+    (_) => AccountEvent(CurrentUserFailed)
+  )
 )
 
 Login = Command.make("Login", { args: LoginArgs }, (args) =>
-  Effect.flatMap(makeClient, (api) => api.login({ payload: { user: args } }))
-  |> Effect.match({
-    onFailure: (cause) => AccountEvent(AuthFailed(errorMessage(cause)))
-    onSuccess: (response) => AccountEvent(AuthSucceeded(response.user))
-  })
+  callApi(
+    (api) => api.login({ payload: { user: args } }),
+    (response) => AccountEvent(AuthSucceeded(response.user)),
+    (message) => AccountEvent(AuthFailed(message))
+  )
 )
 
 Register = Command.make("Register", { args: RegisterArgs }, (args) =>
-  Effect.flatMap(makeClient, (api) => api.register({ payload: { user: args } }))
-  |> Effect.match({
-    onFailure: (cause) => AccountEvent(AuthFailed(errorMessage(cause)))
-    onSuccess: (response) => AccountEvent(AuthSucceeded(response.user))
-  })
+  callApi(
+    (api) => api.register({ payload: { user: args } }),
+    (response) => AccountEvent(AuthSucceeded(response.user)),
+    (message) => AccountEvent(AuthFailed(message))
+  )
 )
 
 UpdateSettings = Command.make("UpdateSettings", { args: UpdateSettingsArgs }, (args) =>
@@ -60,19 +59,19 @@ UpdateSettings = Command.make("UpdateSettings", { args: UpdateSettingsArgs }, (a
   user = match args.password
     | "" => base
     | password => { ...base, password }
-  => Effect.flatMap(makeClient, (api) => api.updateUser({ headers: memberHeaders(args.token), payload: { user } }))
-  |> Effect.match({
-    onFailure: (cause) => AccountEvent(SettingsFailed(errorMessage(cause)))
-    onSuccess: (response) => AccountEvent(SettingsSucceeded(response.user))
-  })
+  => callApi(
+    (api) => api.updateUser({ headers: memberHeaders(args.token), payload: { user } }),
+    (response) => AccountEvent(SettingsSucceeded(response.user)),
+    (message) => AccountEvent(SettingsFailed(message))
+  )
 )
 
 export fillSettingsFromUser = (model: AppModel, user: User): AppModel => ({
   ...model
   settingsUsername: user.username
   settingsEmail: user.email
-  settingsBio: Option.getOrElse(user.bio, () => "")
-  settingsImage: Option.getOrElse(user.image, () => "")
+  settingsBio: user.bio |> getOrElse(() => "")
+  settingsImage: user.image |> getOrElse(() => "")
   settingsPassword: ""
 })
 

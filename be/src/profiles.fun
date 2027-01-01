@@ -1,6 +1,6 @@
 // Public profiles and follow relationships.
 import { UserId } from "../../common/ids.fun"
-import { Effect, Option } from "effect"
+import { Option } from "effect"
 import { Database, DatabaseLive } from "./database.fun"
 import { ProfileRecord } from "./domain.fun"
 import { requireResource, AppError } from "./errors.fun"

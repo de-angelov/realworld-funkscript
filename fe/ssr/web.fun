@@ -138,6 +138,28 @@ handleWebErrors = <R>(operation: Effect<HttpServerResponse.HttpServerResponse, A
     | DatabaseError(_) => htmlStatus(errorPage(Option.none(), "Unexpected server error."), 500) |>> sync
     | CryptoError(_) => htmlStatus(errorPage(Option.none(), "Unexpected server error."), 500) |>> sync
 
+currentViewer =
+  effect {
+    request <- HttpServerRequest.HttpServerRequest
+    => viewer <- Auth.optionalUser(cookieToken(request))
+  }
+
+requireViewer =
+  effect {
+    request <- HttpServerRequest.HttpServerRequest
+    => user <- Auth.requireUser(cookieToken(request))
+  }
+
+slugParam =
+  HttpRouter.schemaPathParams(SlugParams)
+  |> map((params) => params.slug)
+  |> mapError(invalidParams)
+
+usernameParam =
+  HttpRouter.schemaPathParams(UsernameParams)
+  |> map((params) => params.username)
+  |> mapError(invalidParams)
+
 renderArticle = (slug: String, viewer: Option<UserRow>, errors: Array<String>) =>
   effect {
     id = viewerIdOf(viewer)
@@ -152,12 +174,11 @@ renderArticle = (slug: String, viewer: Option<UserRow>, errors: Array<String>) =
 
 homeHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
     query <- HttpServerRequest.schemaSearchParams(HomeQuery) |> mapError(invalidParams)
-    viewer <- Auth.optionalUser(cookieToken(request))
+    viewer <- currentViewer
     wantFollowing = query.feed #= "following"
     => response <- match viewer
-      | None when wantFollowing => Effect.sync(() => redirectTo("/login"))
+      | None when wantFollowing => redirectTo("/login") |>> sync
       | _ =>
           effect {
             page = clampPage(query.page)
@@ -190,10 +211,9 @@ homeHandler =
 
 tagHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
     params <- HttpRouter.schemaPathParams(TagParams) |> mapError(invalidParams)
     query <- HttpServerRequest.schemaSearchParams(PageQuery) |> mapError(invalidParams)
-    viewer <- Auth.optionalUser(cookieToken(request))
+    viewer <- currentViewer
     page = clampPage(query.page)
     offset = (page - 1) * 10
     loaded <- par (2) {
@@ -214,16 +234,14 @@ tagHandler =
 
 loginPageHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    viewer <- Auth.optionalUser(cookieToken(request))
+    viewer <- currentViewer
     => htmlResponse(loginPage(viewer, []))
   }
   |> handleWebErrors
 
 registerPageHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    viewer <- Auth.optionalUser(cookieToken(request))
+    viewer <- currentViewer
     => htmlResponse(registerPage(viewer, []))
   }
   |> handleWebErrors
@@ -269,34 +287,28 @@ logoutAction =
 
 settingsPageHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    viewer <- Auth.optionalUser(cookieToken(request))
-    => response <- match viewer
-      | Some(user) => Effect.sync(() => htmlResponse(settingsPage(user, [])))
-      | None => Effect.sync(() => redirectTo("/login"))
+    user <- requireViewer
+    => htmlResponse(settingsPage(user, []))
   }
   |> handleWebErrors
 
 settingsSubmitHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    viewer <- Auth.optionalUser(cookieToken(request))
-    => response <- match viewer
-      | None => Effect.sync(() => redirectTo("/login"))
-      | Some(user) =>
-          effect {
-            form <- HttpServerRequest.schemaBodyUrlParams(SettingsForm) |> mapError(invalidForm)
-            fields: UpdateUserFields = match form.password
-              | "" => ({ username: form.username, email: form.email, bio: form.bio, image: form.image })
-              | password => ({ username: form.username, email: form.email, bio: form.bio, image: form.image, password })
-            updated <- Auth.updateUser(user, fields)
-            => redirectTo("/profile/{updated.username}")
-          }
-          |> catch
-            | ValidationError(cause) =>
-                htmlStatus(settingsPage(user, [cause.message]), 422) |>> sync
-            | Conflict(cause) =>
-                htmlStatus(settingsPage(user, ["{cause.field} {cause.message}"]), 409) |>> sync
+    user <- requireViewer
+    => response <-
+      effect {
+        form <- HttpServerRequest.schemaBodyUrlParams(SettingsForm) |> mapError(invalidForm)
+        fields: UpdateUserFields = match form.password
+          | "" => ({ username: form.username, email: form.email, bio: form.bio, image: form.image })
+          | password => ({ username: form.username, email: form.email, bio: form.bio, image: form.image, password })
+        updated <- Auth.updateUser(user, fields)
+        => redirectTo("/profile/{updated.username}")
+      }
+      |> catch
+        | ValidationError(cause) =>
+            htmlStatus(settingsPage(user, [cause.message]), 422) |>> sync
+        | Conflict(cause) =>
+            htmlStatus(settingsPage(user, ["{cause.field} {cause.message}"]), 409) |>> sync
   }
   |> handleWebErrors
 
@@ -304,94 +316,72 @@ settingsSubmitHandler =
 
 newEditorHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    viewer <- Auth.optionalUser(cookieToken(request))
-    => response <- match viewer
-      | Some(user) => Effect.sync(() => htmlResponse(editorPage(user, Option.none(), [])))
-      | None => Effect.sync(() => redirectTo("/login"))
+    user <- requireViewer
+    => htmlResponse(editorPage(user, Option.none(), []))
   }
   |> handleWebErrors
 
 editEditorHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
-    viewer <- Auth.optionalUser(cookieToken(request))
-    => response <- match viewer
-      | Some(user) =>
-          effect {
-            article <- Articles.get(params.slug, Option.some(user.id))
-            page <- match article.author.username #= user.username
-              | true => Effect.sync(() => editorPage(user, Option.some(article), []))
-              | false => Effect.fail(Forbidden({ resource: "article" }))
-            => htmlResponse(page)
-          }
-      | None => Effect.sync(() => redirectTo("/login"))
+    slug <- slugParam
+    user <- requireViewer
+    articles <- Articles
+    article <- articles.get(slug, Option.some(user.id))
+    |> Effect.filterOrFail((item) => item.author.username #= user.username, () => Forbidden({ resource: "article" }))
+    => htmlResponse(editorPage(user, Option.some(article), []))
   }
   |> handleWebErrors
 
 createArticleSubmit =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    viewer <- Auth.optionalUser(cookieToken(request))
-    => response <- match viewer
-      | None => Effect.sync(() => redirectTo("/login"))
-      | Some(user) =>
-          effect {
-            form <- HttpServerRequest.schemaBodyUrlParams(EditorForm) |> mapError(invalidForm)
-            article <- Articles.create(user, {
-              title: form.title
-              description: form.description
-              body: form.body
-              tagList: parseTags(form.tagList)
-            })
-            => redirectTo("/article/{article.slug}")
-          }
-          |> catch
-            | ValidationError(cause) =>
-                htmlStatus(editorPage(user, Option.none(), [cause.message]), 422) |>> sync
+    user <- requireViewer
+    => response <-
+      effect {
+        form <- HttpServerRequest.schemaBodyUrlParams(EditorForm) |> mapError(invalidForm)
+        article <- Articles.create(user, {
+          title: form.title
+          description: form.description
+          body: form.body
+          tagList: parseTags(form.tagList)
+        })
+        => redirectTo("/article/{article.slug}")
+      }
+      |> catch
+        | ValidationError(cause) =>
+            htmlStatus(editorPage(user, Option.none(), [cause.message]), 422) |>> sync
   }
   |> handleWebErrors
 
 updateArticleSubmit =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
-    viewer <- Auth.optionalUser(cookieToken(request))
-    => response <- match viewer
-      | None => Effect.sync(() => redirectTo("/login"))
-      | Some(user) =>
-          effect {
-            form <- HttpServerRequest.schemaBodyUrlParams(EditorForm) |> mapError(invalidForm)
-            article <- Articles.update(user, params.slug, {
-              title: form.title
-              description: form.description
-              body: form.body
-              tagList: parseTags(form.tagList)
-            })
-            => redirectTo("/article/{article.slug}")
-          }
-          |> catch
-            | ValidationError(cause) =>
-                effect {
-                  existing <- Articles.get(params.slug, Option.some(user.id))
-                  => htmlStatus(editorPage(user, Option.some(existing), [cause.message]), 422)
-                }
+    slug <- slugParam
+    user <- requireViewer
+    => response <-
+      effect {
+        form <- HttpServerRequest.schemaBodyUrlParams(EditorForm) |> mapError(invalidForm)
+        article <- Articles.update(user, slug, {
+          title: form.title
+          description: form.description
+          body: form.body
+          tagList: parseTags(form.tagList)
+        })
+        => redirectTo("/article/{article.slug}")
+      }
+      |> catch
+        | ValidationError(cause) =>
+            effect {
+              existing <- Articles.get(slug, Option.some(user.id))
+              => htmlStatus(editorPage(user, Option.some(existing), [cause.message]), 422)
+            }
   }
   |> handleWebErrors
 
 deleteArticleSubmit =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
-    viewer <- Auth.optionalUser(cookieToken(request))
-    => response <- match viewer
-      | None => Effect.sync(() => redirectTo("/login"))
-      | Some(user) =>
-          effect {
-            _ <- Articles.remove(user, params.slug)
-            => redirectTo("/")
-          }
+    slug <- slugParam
+    user <- requireViewer
+    _ <- Articles.remove(user, slug)
+    => redirectTo("/")
   }
   |> handleWebErrors
 
@@ -399,65 +389,49 @@ deleteArticleSubmit =
 
 articleHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
-    viewer <- Auth.optionalUser(cookieToken(request))
-    => response <- renderArticle(params.slug, viewer, [])
+    slug <- slugParam
+    viewer <- currentViewer
+    => response <- renderArticle(slug, viewer, [])
   }
   |> handleWebErrors
 
 favoriteToggleHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
-    viewer <- Auth.optionalUser(cookieToken(request))
-    => response <- match viewer
-      | None => Effect.sync(() => redirectTo("/login"))
-      | Some(user) =>
-          effect {
-            form <- HttpServerRequest.schemaBodyUrlParams(ReturnForm) |> mapError(invalidForm)
-            articles <- Articles
-            current <- articles.get(params.slug, Option.some(user.id))
-            _ <- match current.favorited
-              | true => articles.unfavorite(user.id, params.slug)
-              | false => articles.favorite(user.id, params.slug)
-            => redirectTo(safeReturnTo(form.returnTo, "/article/{params.slug}"))
-          }
+    slug <- slugParam
+    user <- requireViewer
+    form <- HttpServerRequest.schemaBodyUrlParams(ReturnForm) |> mapError(invalidForm)
+    articles <- Articles
+    current <- articles.get(slug, Option.some(user.id))
+    _ <- match current.favorited
+      | true => articles.unfavorite(user.id, slug)
+      | false => articles.favorite(user.id, slug)
+    => redirectTo(safeReturnTo(form.returnTo, "/article/{slug}"))
   }
   |> handleWebErrors
 
 createCommentSubmit =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    params <- HttpRouter.schemaPathParams(SlugParams) |> mapError(invalidParams)
-    viewer <- Auth.optionalUser(cookieToken(request))
-    => response <- match viewer
-      | None => Effect.sync(() => redirectTo("/login"))
-      | Some(user) =>
-          effect {
-            form <- HttpServerRequest.schemaBodyUrlParams(CommentFormFields) |> mapError(invalidForm)
-            bodyField: JSNullish<String> = form.body
-            _ <- Comments.create(user, params.slug, bodyField)
-            => redirectTo("/article/{params.slug}")
-          }
-          |> catch
-            | ValidationError(cause) => renderArticle(params.slug, Option.some(user), [cause.message])
+    slug <- slugParam
+    user <- requireViewer
+    => response <-
+      effect {
+        form <- HttpServerRequest.schemaBodyUrlParams(CommentFormFields) |> mapError(invalidForm)
+        bodyField: JSNullish<String> = form.body
+        _ <- Comments.create(user, slug, bodyField)
+        => redirectTo("/article/{slug}")
+      }
+      |> catch
+        | ValidationError(cause) => renderArticle(slug, Option.some(user), [cause.message])
   }
   |> handleWebErrors
 
 deleteCommentSubmit =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
     params <- HttpRouter.schemaPathParams(CommentParams) |> mapError(invalidParams)
-    viewer <- Auth.optionalUser(cookieToken(request))
-    => response <- match viewer
-      | None => Effect.sync(() => redirectTo("/login"))
-      | Some(user) =>
-          effect {
-            commentId <- commentIdOf(params.id)
-            _ <- Comments.remove(user, params.slug, commentId)
-            => redirectTo("/article/{params.slug}")
-          }
+    user <- requireViewer
+    commentId <- commentIdOf(params.id)
+    _ <- Comments.remove(user, params.slug, commentId)
+    => redirectTo("/article/{params.slug}")
   }
   |> handleWebErrors
 
@@ -465,18 +439,17 @@ deleteCommentSubmit =
 
 renderProfile = (favoritesTab: Boolean) =>
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    params <- HttpRouter.schemaPathParams(UsernameParams) |> mapError(invalidParams)
+    username <- usernameParam
     query <- HttpServerRequest.schemaSearchParams(PageQuery) |> mapError(invalidParams)
-    viewer <- Auth.optionalUser(cookieToken(request))
+    viewer <- currentViewer
     page = clampPage(query.page)
     offset = (page - 1) * 10
     id = viewerIdOf(viewer)
     articleQuery = match favoritesTab
-      | true => { tag: "", author: "", favorited: params.username, limit: 10, offset }
-      | false => { tag: "", author: params.username, favorited: "", limit: 10, offset }
+      | true => { tag: "", author: "", favorited: username, limit: 10, offset }
+      | false => { tag: "", author: username, favorited: "", limit: 10, offset }
     loaded <- par (2) {
-      profile <- Profiles.get(params.username, id)
+      profile <- Profiles.get(username, id)
       result <- Articles.list(id, articleQuery)
     }
     => htmlResponse(profilePage(viewer, loaded.profile, loaded.result, favoritesTab, page))
@@ -489,21 +462,15 @@ favoritesProfileHandler = renderProfile(true)
 
 followToggleHandler =
   effect {
-    request <- HttpServerRequest.HttpServerRequest
-    params <- HttpRouter.schemaPathParams(UsernameParams) |> mapError(invalidParams)
-    viewer <- Auth.optionalUser(cookieToken(request))
-    => response <- match viewer
-      | None => Effect.sync(() => redirectTo("/login"))
-      | Some(user) =>
-          effect {
-            form <- HttpServerRequest.schemaBodyUrlParams(ReturnForm) |> mapError(invalidForm)
-            profiles <- Profiles
-            profile <- profiles.get(params.username, Option.some(user.id))
-            _ <- match profile.following
-              | true => profiles.unfollow(params.username, user.id)
-              | false => profiles.follow(params.username, user.id)
-            => redirectTo(safeReturnTo(form.returnTo, "/profile/{params.username}"))
-          }
+    username <- usernameParam
+    user <- requireViewer
+    form <- HttpServerRequest.schemaBodyUrlParams(ReturnForm) |> mapError(invalidForm)
+    profiles <- Profiles
+    profile <- profiles.get(username, Option.some(user.id))
+    _ <- match profile.following
+      | true => profiles.unfollow(username, user.id)
+      | false => profiles.follow(username, user.id)
+    => redirectTo(safeReturnTo(form.returnTo, "/profile/{username}"))
   }
   |> handleWebErrors
 

@@ -1,6 +1,6 @@
 // Article comments with author-only deletion.
 import { CommentId, UserId } from "../../common/ids.fun"
-import { Effect, Option } from "effect"
+import { Effect } from "effect"
 import { Database, DatabaseLive } from "./database.fun"
 import { CommentRecord, CommentRow, UserRow, requireNonBlank } from "./domain.fun"
 import { requireResource, AppError, DatabaseError, Forbidden, NotFound } from "./errors.fun"
@@ -40,8 +40,7 @@ export CommentsLive =
           effect {
             article <- requireArticle(slug)
             rows <- database.listComments(article.id, viewerId)
-            comments = rows |> map(toComment)
-            => comments
+            => rows |> map(toComment)
           }
 
         create: (user, slug, bodyField) =>

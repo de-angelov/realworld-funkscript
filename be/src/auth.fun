@@ -9,7 +9,9 @@ import { SessionToken, LoginUserFields, RegisterUserFields, UpdateUserFields } f
 import { AppError, CryptoError, Conflict, InvalidCredentials, Unauthorized, ValidationError } from "./errors.fun"
 import { PasswordHasher, PasswordHasherLive } from "./password.fun"
 
-invalidCredentials = () => Effect.fail(InvalidCredentials({ message: "invalid" }))
+invalidCredentials = () => InvalidCredentials({ message: "invalid" })
+
+takenConflict = (field: String) => Effect.fail(Conflict({ field, message: "has already been taken" }))
 
 updateProfileText = (value: JSNullish<String>, current: String): String =>
   match value
@@ -55,18 +57,12 @@ export AuthLive =
 
             takenUsername <- database.findUserByUsername(username)
             _ <- match takenUsername
-              | Some(_) => Effect.fail(Conflict({
-                field: "username"
-                message: "has already been taken"
-              }))
+              | Some(_) => takenConflict("username")
               | None => Effect.void
 
             takenEmail <- database.findUserByEmail(email)
             _ <- match takenEmail
-              | Some(_) => Effect.fail(Conflict({
-                field: "email"
-                message: "has already been taken"
-              }))
+              | Some(_) => takenConflict("email")
               | None => Effect.void
 
             passwordHash <- passwords.hash(password)
@@ -87,11 +83,11 @@ export AuthLive =
             email <- requireEmail(fields.email, "email")
             password <- requirePresent(fields.password, "password")
             found <- database.findUserByEmail(email)
-            user <- Effect.fromOption(found, () => InvalidCredentials({ message: "invalid" }))
+            user <- Effect.fromOption(found, invalidCredentials)
             valid <- passwords.verify(password, user.passwordHash)
             => session <- match valid
               | true => createSession(user)
-              | false => invalidCredentials()
+              | false => Effect.fail(invalidCredentials())
           }
 
         requireUser: (token) =>
@@ -131,20 +127,12 @@ export AuthLive =
 
             emailOwner <- database.findUserByEmail(email)
             _ <- match emailOwner
-              | Some(other) when other.id #! user.id =>
-                  Effect.fail(Conflict({
-                    field: "email"
-                    message: "has already been taken"
-                  }))
+              | Some(other) when other.id #! user.id => takenConflict("email")
               | _ => Effect.void
 
             usernameOwner <- database.findUserByUsername(username)
             _ <- match usernameOwner
-              | Some(other) when other.id #! user.id =>
-                  Effect.fail(Conflict({
-                    field: "username"
-                    message: "has already been taken"
-                  }))
+              | Some(other) when other.id #! user.id => takenConflict("username")
               | _ => Effect.void
 
             _ <- database.updateUser(user.id, username, email, passwordHash, bio, image)

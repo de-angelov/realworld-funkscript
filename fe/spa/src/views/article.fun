@@ -1,4 +1,3 @@
-import { Option } from "effect"
 import { ArticleEvent, ClickedDeleteArticle, ClickedDeleteComment, CommentBodyChanged, SubmittedComment } from "../messages.fun"
 import { AppModel } from "../model.fun"
 import { AppRoute, profileHref } from "../routes.fun"
@@ -76,7 +75,7 @@ CommentForm = (h: AppH, model: AppModel) =>
         )
 
 export ArticleView = (h: AppH, model: AppModel, article: Article, comments: Array<Comment>) =>
-  paragraphs = Option.getOrElse(article.body, () => "") |> split("\n")
+  paragraphs = article.body |> getOrElse(() => "") |> split("\n")
   => h.div.class("article-page").children(
     h.div.class("banner").children(
       h.div.class("container").children(

@@ -1,5 +1,5 @@
 // Endpoint metadata drives both HttpRouter registration and the browser client.
-import { Option, Schema } from "effect"
+import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { CommentId } from "./ids.fun"
 import { ArticleBody, ArticleListResponse, ArticleResponse, CommentResponse, CommentsResponse, ErrorResponse, LoginUserBody, NewCommentBody, ProfileResponse, RegisterUserBody, TagsResponse, UpdateUserBody, UserResponse } from "./contract.fun"
@@ -20,19 +20,19 @@ filters = {
   author: Schema.optionalKey(Schema.String)
   favorited: Schema.optionalKey(Schema.String)
 }
-detail = ArticleResponse.check(Schema.makeFilter((value: ArticleResponse) => Option.isSome(value.article.body)))
+detail = ArticleResponse.check(Schema.makeFilter((value: ArticleResponse) => value.article.body |> isSome))
 errors = [
-  ErrorResponse.pipe(HttpApiSchema.status(401)),
-  ErrorResponse.pipe(HttpApiSchema.status(403)),
-  ErrorResponse.pipe(HttpApiSchema.status(404)),
-  ErrorResponse.pipe(HttpApiSchema.status(409)),
-  ErrorResponse.pipe(HttpApiSchema.status(422)),
-  ErrorResponse.pipe(HttpApiSchema.status(500))
+  ErrorResponse |> HttpApiSchema.status(401),
+  ErrorResponse |> HttpApiSchema.status(403),
+  ErrorResponse |> HttpApiSchema.status(404),
+  ErrorResponse |> HttpApiSchema.status(409),
+  ErrorResponse |> HttpApiSchema.status(422),
+  ErrorResponse |> HttpApiSchema.status(500)
 ]
 
 register = HttpApiEndpoint.post("register", "/api/users", {
   payload: RegisterUserBody
-  success: UserResponse.pipe(HttpApiSchema.status(201))
+  success: UserResponse |> HttpApiSchema.status(201)
   error: errors
 })
 login = HttpApiEndpoint.post("login", "/api/users/login", {
@@ -84,7 +84,7 @@ listArticles = HttpApiEndpoint.get("listArticles", "/api/articles", {
 createArticle = HttpApiEndpoint.post("createArticle", "/api/articles", {
   headers: member
   payload: ArticleBody
-  success: detail.pipe(HttpApiSchema.status(201))
+  success: detail |> HttpApiSchema.status(201)
   error: errors
 })
 getArticle = HttpApiEndpoint.get("getArticle", "/api/articles/:slug", {
@@ -128,7 +128,7 @@ createComment = HttpApiEndpoint.post("createComment", "/api/articles/:slug/comme
   params: bySlug
   headers: member
   payload: NewCommentBody
-  success: CommentResponse.pipe(HttpApiSchema.status(201))
+  success: CommentResponse |> HttpApiSchema.status(201)
   error: errors
 })
 deleteComment = HttpApiEndpoint.delete("deleteComment", "/api/articles/:slug/comments/:id", {
