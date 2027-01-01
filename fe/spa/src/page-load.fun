@@ -74,26 +74,26 @@ export loadPage = (args: LoadPageArgs): Effect<AppMessage> =>
   id = args.requestId
   offset = (pageOfRoute(route) - 1) * 10
   => match route
-    | { _tag: "Home" } when isFollowingFeed(route) => match token
+    | Home(_) when isFollowingFeed(route) => match token
       | Some(session) => loadFeed(id, token, Following(session), offset)
       | None => Effect.sync(() => PageFailed(id, "Sign in to view your feed."))
-    | { _tag: "Home" } => loadFeed(id, token, Global, offset)
-    | { _tag: "Tag" } => loadFeed(id, token, Tagged(route.params.tag), offset)
-    | { _tag: "Article" } => loadArticle(id, token, route.params.slug)
-    | { _tag: "EditArticle" } =>
-        Effect.flatMap(makeClient, (api) => api.getArticle({ headers: viewerHeaders(token), params: { slug: route.params.slug } }))
+    | Home(_) => loadFeed(id, token, Global, offset)
+    | Tag({ params }) => loadFeed(id, token, Tagged(params.tag), offset)
+    | Article({ params }) => loadArticle(id, token, params.slug)
+    | EditArticle({ params }) =>
+        Effect.flatMap(makeClient, (api) => api.getArticle({ headers: viewerHeaders(token), params: { slug: params.slug } }))
         |> Effect.match({
           onSuccess: (response) => PageLoaded(id, EditorData(response.article))
           onFailure: (cause) => PageFailed(id, errorMessage(cause))
         })
-    | { _tag: "Profile" } => loadProfile(id, token, route.params.username, "author", offset)
-    | { _tag: "Favorites" } => loadProfile(id, token, route.params.username, "favorited", offset)
-    | { _tag: "Login" } | { _tag: "Register" } | { _tag: "Editor" } | { _tag: "Settings" } | { _tag: "NotFound" } => Effect.succeed(Ignored)
+    | Profile({ params }) => loadProfile(id, token, params.username, "author", offset)
+    | Favorites({ params }) => loadProfile(id, token, params.username, "favorited", offset)
+    | Login | Register | Editor | Settings | NotFound => Effect.succeed(Ignored)
 
 LoadPage = Command.make("LoadPage", { args: LoadPageArgs }, (args) => loadPage(args))
 
 export loadCommandFor = (model: AppModel) =>
-  match model.route._tag
-    | "Home" | "Tag" | "Article" | "EditArticle" | "Profile" | "Favorites" =>
+  match model.route
+    | Home(_) | Tag(_) | Article(_) | EditArticle(_) | Profile(_) | Favorites(_) =>
         Option.some(LoadPage.make({ route: model.route, auth: model.auth, requestId: model.requestId }))
-    | "Login" | "Register" | "Editor" | "Settings" | "NotFound" => Option.none()
+    | Login | Register | Editor | Settings | NotFound => Option.none()

@@ -8,7 +8,7 @@ import { SessionToken, Article } from "../../../../common/contract.fun"
 
 schema SaveTarget =
   | CreateArticle
-  | EditArticle(slug: String)
+  | UpdateArticle(slug: String)
 
 schema SaveArticleArgs = {
   token: SessionToken
@@ -30,7 +30,7 @@ SaveArticle = Command.make("SaveArticle", { args: SaveArticleArgs }, (args) =>
   => Effect.flatMap(makeClient, (api) =>
     match args.target
       | CreateArticle => api.createArticle({ headers, payload })
-      | EditArticle(slug) => api.updateArticle({ headers, params: { slug }, payload })
+      | UpdateArticle(slug) => api.updateArticle({ headers, params: { slug }, payload })
   )
   |> Effect.match({
     onFailure: (cause) => EditorEvent(ArticleFailed(errorMessage(cause)))
@@ -67,8 +67,8 @@ handleSubmittedArticle = (step: AppUpdate) =>
     | CheckingSession => step.model
     | Guest => step.model
     | SignedIn(user) => match route
-      | { _tag: "Editor" } => submitArticle(step, user.token, CreateArticle)
-      | { _tag: "EditArticle" } => submitArticle(step, user.token, EditArticle(route.params.slug))
+      | Editor => submitArticle(step, user.token, CreateArticle)
+      | EditArticle({ params }) => submitArticle(step, user.token, UpdateArticle(params.slug))
       | _ => step.model
 
 handleArticleSaved = (step: AppUpdate, article: Article) =>
@@ -77,7 +77,7 @@ handleArticleSaved = (step: AppUpdate, article: Article) =>
     ...model
     errors: []
     pageState: Loading
-  }).run(Command.asNoop(articleCommand(article.slug)))
+  }).run(articleCommand(article.slug))
 
 handleAddedEditorTag = (step: AppUpdate) =>
   step.set({

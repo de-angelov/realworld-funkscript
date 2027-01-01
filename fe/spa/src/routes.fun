@@ -2,7 +2,7 @@
 import { Command, Route, Router } from "effect/ui"
 import { Schema } from "effect"
 
-export AppRoute = Route.union({
+export schema AppRoute = Route.union({
   Home: Route.make("/", {
     search: {
       feed: Schema.optional(Schema.String)
@@ -30,8 +30,6 @@ export AppRoute = Route.union({
   NotFound: Route.make("/*")
 })
 
-export schema AppRoute = typeof AppRoute["Type"]
-
 numberOr = (value: JSNullish<Number>, fallback: Number): Number =>
   match value
     | Some(n) => n
@@ -39,16 +37,16 @@ numberOr = (value: JSNullish<Number>, fallback: Number): Number =>
 
 export pageOfRoute = (route: AppRoute): Number =>
   match route
-    | { _tag: "Home" } => numberOr(route.search.page, 1)
-    | { _tag: "Tag" } => numberOr(route.search.page, 1)
-    | { _tag: "Profile" } => numberOr(route.search.page, 1)
-    | { _tag: "Favorites" } => numberOr(route.search.page, 1)
-    | _ => 1
+    | Home({ search }) => numberOr(search.page, 1)
+    | Tag({ search }) => numberOr(search.page, 1)
+    | Profile({ search }) => numberOr(search.page, 1)
+    | Favorites({ search }) => numberOr(search.page, 1)
+    | Login | Register | Editor | EditArticle(_) | Article(_) | Settings | NotFound => 1
 
 export isFollowingFeed = (route: AppRoute): Boolean =>
   match route
-    | { _tag: "Home" } =>
-        match route.search.feed
+    | Home({ search }) =>
+        match search.feed
           | "following" => true
           | _ => false
     | _ => false
@@ -90,8 +88,6 @@ export profileCommand = (username: String) => navigate(AppRoute.Profile({ params
 
 export requiresAuth = (route: AppRoute): Boolean =>
   match route
-    | { _tag: "Settings" } => true
-    | { _tag: "Editor" } => true
-    | { _tag: "EditArticle" } => true
-    | { _tag: "Home" } => isFollowingFeed(route)
-    | _ => false
+    | Settings | Editor | EditArticle(_) => true
+    | Home(_) => isFollowingFeed(route)
+    | Tag(_) | Article(_) | Profile(_) | Favorites(_) | Login | Register | NotFound => false

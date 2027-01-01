@@ -86,7 +86,7 @@ handleFollowUpdated = (step: AppUpdate, profile: Profile) =>
 
 handleClickedFavorite = (step: AppUpdate, slug: String, favorited: Boolean) =>
   match step.model.auth
-    | Guest => step.run(Command.asNoop(loginCommand()))
+    | Guest => step.run(loginCommand())
     | CheckingSession => step.model
     | SignedIn(user) =>
         step.run(ToggleFavorite.make({
@@ -97,7 +97,7 @@ handleClickedFavorite = (step: AppUpdate, slug: String, favorited: Boolean) =>
 
 handleClickedFollow = (step: AppUpdate, username: String, following: Boolean) =>
   match step.model.auth
-    | Guest => step.run(Command.asNoop(loginCommand()))
+    | Guest => step.run(loginCommand())
     | CheckingSession => step.model
     | SignedIn(user) =>
         step.run(ToggleFollow.make({

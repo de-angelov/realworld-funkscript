@@ -30,8 +30,8 @@ handleChangedRoute = (step: AppUpdate, route: AppRoute) =>
     | CheckingSession => step.set(base)
     | Guest when requiresAuth(route) => step.set(base).run(loginCommand())
     | SignedIn(user) => match route
-      | { _tag: "Settings" } => step.set(fillSettingsFromUser({ ...base, pageState: Ready }, user))
-      | { _tag: "Editor" } => step.set({
+      | Settings => step.set(fillSettingsFromUser({ ...base, pageState: Ready }, user))
+      | Editor => step.set({
         ...base
         pageState: Ready
         editorTitle: ""

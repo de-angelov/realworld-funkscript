@@ -48,8 +48,8 @@ CommentCard = (h: AppH, comment: Comment, model: AppModel) =>
   )
 
 CommentForm = (h: AppH, model: AppModel) =>
-  match model.auth._tag #= "SignedIn"
-    | true =>
+  match model.auth
+    | SignedIn(_) =>
         h.div.class("card comment-form").children(
           h.div.class("card-block").children(
             h.form.on("submit", ArticleEvent(SubmittedComment)).children(
@@ -67,7 +67,7 @@ CommentForm = (h: AppH, model: AppModel) =>
             )
           )
         )
-    | false =>
+    | Guest | CheckingSession =>
         h.p.children(
           h.a.attr("href", AppRoute.Login.href()).children("Sign in"),
           " or ",

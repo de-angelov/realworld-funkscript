@@ -5,7 +5,7 @@ import { Auth } from "./auth.fun"
 import { Articles } from "./articles.fun"
 import { Comments } from "./comments.fun"
 import { Profiles } from "./profiles.fun"
-import { ArticleQuery, ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow, commentIdOf, viewerIdOf } from "./domain.fun"
+import { ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow, commentIdOf, viewerIdOf } from "./domain.fun"
 import { endpoints } from "../../common/http.fun"
 import { SessionToken, Profile, UserResponse, LoginUserBody, ArticleBody, NewCommentBody, RegisterUserBody, UpdateUserBody } from "../../common/contract.fun"
 import { AppError, Conflict, CryptoError, DatabaseError, Forbidden, InvalidCredentials, NotFound, Unauthorized, ValidationError } from "./errors.fun"
@@ -73,7 +73,7 @@ commentResponseJson = (c: CommentRecord) => ({
 })
 
 commentsResponseJson = (comments: Array<CommentRecord>) => ({
-  comments: comments |> map((c) => commentJson(c))
+  comments: comments |> map(commentJson)
 })
 
 tagsResponseJson = (tags: Array<String>) => ({ tags })

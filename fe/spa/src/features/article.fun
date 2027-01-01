@@ -92,7 +92,7 @@ export updateArticle = (step: AppUpdate, message: ArticleMessage) =>
     | SubmittedComment => handleSubmittedComment(step)
     | ClickedDeleteArticle(slug) => handleClickedDeleteArticle(step, slug)
     | ClickedDeleteComment(id) => handleClickedDeleteComment(step, id)
-    | ArticleDeleted => step.run(Command.asNoop(homeCommand()))
+    | ArticleDeleted => step.run(homeCommand())
     | CommentAdded(slug, comment) => handleCommentAdded(step, slug, comment)
     | CommentDeleted(slug, id) => handleCommentDeleted(step, slug, id)
     | ArticleActionFailed(failure) => step.evolve({ errors: [failure] })

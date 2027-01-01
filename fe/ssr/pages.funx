@@ -1,5 +1,6 @@
 // Server-rendered HTML pages for the Conduit frontend.
 import type { Children } from "@kitajs/html"
+import { expectSync } from "funkscript/runtime"
 import { ArticleListResult, ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow } from "../../be/src/domain.fun"
 
 avatarSrc = (image: String) =>
@@ -82,7 +83,7 @@ Layout = (title: String, user: Option<UserRow>, children: Children) =>
   </html>
 
 renderPage = (title: String, user: Option<UserRow>, content: Children): String =>
-  "<!DOCTYPE html>{ts { globalThis.String(Layout(title, user, content)) }}"
+  "<!DOCTYPE html>{Layout(title, user, content) |> expectSync}"
 
 FollowButton = (username: String, following: Boolean, returnTo: String) =>
   <form method="post" action="/profile/{username}/follow" class="inline-form">
@@ -106,7 +107,7 @@ FavoriteButton = (slug: String, favorited: Boolean, favoritesCount: Number, retu
     </button>
   </form>
 
-ArticlePreview = (article: ArticleSummary, returnTo: String, user: Option<UserRow>) =>
+ArticlePreview = (article: ArticleSummary, returnTo: String) =>
   <div class="article-preview">
     <div class="article-meta">
       <a href="/profile/{article.author.username}">
@@ -135,7 +136,7 @@ YourFeedEmpty = () =>
     Your feed is empty. <a href="/">Browse the Global Feed</a> to discover authors to follow.
   </div>
 
-ArticleList = (result: ArticleListResult, returnTo: String, user: Option<UserRow>, emptyMode: String) =>
+ArticleList = (result: ArticleListResult, returnTo: String, emptyMode: String) =>
   match result.articles.length
     | 0 =>
         match emptyMode
@@ -143,7 +144,7 @@ ArticleList = (result: ArticleListResult, returnTo: String, user: Option<UserRow
           | _ => <div class="empty-feed-message">No articles are here... yet.</div>
     | _ =>
         <>
-          {result.articles |> map((article) => ArticlePreview(article, returnTo, user))}
+          {result.articles |> map((article) => ArticlePreview(article, returnTo))}
         </>
 
 TagLink = (tag: String) =>
@@ -218,14 +219,14 @@ export homePage = (user: Option<UserRow>, result: ArticleListResult, tags: Array
               {TagTab(activeTag)}
             </ul>
           </div>
-          {ArticleList(result, "", user, activeFeed)}
+          {ArticleList(result, "", activeFeed)}
           {Pagination(page, result.articlesCount, basePath)}
         </div>
         <div class="col-md-3">
           <div class="sidebar">
             <p>Popular Tags</p>
             <div class="tag-list">
-              {tags |> map((tag) => TagLink(tag))}
+              {tags |> map(TagLink)}
             </div>
           </div>
         </div>
@@ -357,7 +358,7 @@ export editorPage = (user: UserRow, article: Option<ArticleRecord>, errors: Arra
             <fieldset class="form-group">
               <input class="form-control" id="tag-input" type="text" placeholder="Enter tags" />
               <div class="tag-list" id="tag-pills">
-                {tags |> map((tag) => EditorTag(tag))}
+                {tags |> map(EditorTag)}
               </div>
               <input type="hidden" name="tagList" value={tags |> join(",")} />
             </fieldset>
@@ -383,10 +384,6 @@ export profilePage = (user: Option<UserRow>, profile: ProfileRecord, result: Art
     match favoritesTab
       | true => "/profile/{profile.username}/favorites"
       | false => "/profile/{profile.username}"
-  returnTo =
-    match favoritesTab
-      | true => "/profile/{profile.username}/favorites"
-      | false => "/profile/{profile.username}"
   => renderPage(profile.username, user, <div class="profile-page">
     <div class="user-info">
       <div class="container">
@@ -395,7 +392,7 @@ export profilePage = (user: Option<UserRow>, profile: ProfileRecord, result: Art
             <img class="user-img" src={avatarSrc(profile.image)} />
             <h4 safe>{profile.username}</h4>
             {bioBlock(profile.bio)}
-            {ProfileAction(user, profile, returnTo)}
+            {ProfileAction(user, profile, basePath)}
           </div>
         </div>
       </div>
@@ -413,7 +410,7 @@ export profilePage = (user: Option<UserRow>, profile: ProfileRecord, result: Art
               </li>
             </ul>
           </div>
-          {ArticleList(result, returnTo, user, "")}
+          {ArticleList(result, basePath, "")}
           {Pagination(page, result.articlesCount, basePath)}
         </div>
       </div>

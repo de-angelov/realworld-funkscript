@@ -3,7 +3,7 @@ import { Option } from "effect"
 import { Component } from "effect/ui"
 import { AppMessage } from "./messages.fun"
 import { AppRoute } from "./routes.fun"
-import { PageData, RouteValue } from "./types.fun"
+import { PageData } from "./types.fun"
 import { SessionToken, User } from "../../../common/contract.fun"
 
 export schema AuthState =
@@ -17,14 +17,18 @@ export schema PageState =
   | Loaded(page: PageData)
   | LoadError(message: String)
 
+export isSignedIn = (auth: AuthState): Boolean =>
+  match auth
+    | SignedIn(_) => true
+    | CheckingSession | Guest => false
+
 export tokenOf = (auth: AuthState): Option<SessionToken> =>
   match auth
     | SignedIn(user) => Option.some(user.token)
-    | CheckingSession => Option.none()
-    | Guest => Option.none()
+    | CheckingSession | Guest => Option.none()
 
 export schema AppModel = {
-  route: RouteValue
+  route: AppRoute
   auth: AuthState
   requestId: Number
   pageState: PageState
@@ -48,7 +52,7 @@ export schema AppModel = {
 }
 
 export schema AppProps = {
-  route: RouteValue
+  route: AppRoute
 }
 
 export initialModel = (route: AppRoute): AppModel => {

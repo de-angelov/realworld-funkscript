@@ -1,5 +1,5 @@
-import { AppModel } from "../model.fun"
-import { favoritesHref, homeHref, isFollowingFeed, pageOfRoute, profileHref, tagHref } from "../routes.fun"
+import { AppModel, isSignedIn } from "../model.fun"
+import { AppRoute, favoritesHref, homeHref, isFollowingFeed, pageOfRoute, profileHref, tagHref } from "../routes.fun"
 import { ArticleListResponse, Profile } from "../../../../common/contract.fun"
 import { AppH, ArticleFeed, ErrorBanner, FollowButton, Pagination, avatarSrc } from "./shared.fun"
 
@@ -64,7 +64,7 @@ export HomeView = (h: AppH, model: AppModel, list: ArticleListResponse, tags: Ar
         h.div.class("col-md-9").children(
           h.div.class("feed-toggle").children(
             h.ul.class("nav nav-pills outline-active").children(
-              YourFeedTab(h, model.auth._tag #= "SignedIn", activeFeed),
+              YourFeedTab(h, isSignedIn(model.auth), activeFeed),
               GlobalFeedTab(h, activeFeed),
               TagTab(h, activeTag)
             )
@@ -94,7 +94,7 @@ ProfileAction = (h: AppH, model: AppModel, profile: Profile) =>
     | true =>
         h.a
           .class("btn btn-sm btn-outline-secondary action-btn")
-          .attr("href", "/settings")
+          .attr("href", AppRoute.Settings.href())
           .children("Edit Profile Settings")
     | false => FollowButton(h, profile.username, profile.following)
 
@@ -104,7 +104,9 @@ bioBlock = (h: AppH, bio: Option<String>) =>
     | _ => ""
 
 export ProfileView = (h: AppH, model: AppModel, profile: Profile, list: ArticleListResponse) =>
-  favoritesTab = model.route._tag #= "Favorites"
+  favoritesTab = match model.route
+    | Favorites(_) => true
+    | _ => false
   page = pageOfRoute(model.route)
   baseHref = (targetPage: Number): String =>
     match favoritesTab

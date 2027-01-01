@@ -86,7 +86,7 @@ EmptyFeed = (h: AppH, kind: String) =>
     | "following" =>
         h.div.class("empty-feed-message").children(
           "Your feed is empty. ",
-          h.a.attr("href", "/").children("Browse the Global Feed"),
+          h.a.attr("href", AppRoute.Home.href()).children("Browse the Global Feed"),
           " to discover authors to follow."
         )
     | _ => h.div.class("empty-feed-message").children("No articles are here... yet.")

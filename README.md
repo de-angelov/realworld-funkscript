@@ -114,6 +114,8 @@ Authenticated API requests use `Authorization: Token <token>`. Validation and do
 ```text
 common/
   contract.fun    Shared HTTP request/response schemas and types (BE + FE + SSR)
+  http.fun        Shared Effect HttpApi endpoint definitions
+  ids.fun         Branded positive integer ID schemas
 be/
   src/            FunkScript backend: API routes, services, SQLite, auth
     api.fun       /api JSON HTTP routes and error mapping
@@ -133,7 +135,7 @@ fe/
     web.fun       Page routes and form actions
     public/       SSR styles.css, app.js, default-avatar.svg
   spa/            Separate Effect UI SPA (FunkScript .fun + Vite)
-    src/          main.fun, app.fun, views.fun, commands.fun, model.fun, messages.fun, routes.fun, types.fun, api.fun
+    src/          main.fun, app.fun, views.fun, page-load.fun, model.fun, messages.fun, routes.fun, types.fun, api.fun, features/, views/
     public/       default-avatar.svg
     README.md     SPA architecture and scripts
 ```

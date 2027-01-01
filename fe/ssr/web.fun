@@ -163,25 +163,27 @@ homeHandler =
             page = clampPage(query.page)
             offset = (page - 1) * 10
             articles <- Articles
-            result <- match viewer
-              | Some(account) when wantFollowing =>
-                  articles.feed(account.id, 10, offset)
-              | _ =>
-                  articles.list(viewerIdOf(viewer), {
-                    tag: ""
-                    author: ""
-                    favorited: ""
-                    limit: 10
-                    offset
-                  })
+            loaded <- par (2) {
+              result <- match viewer
+                | Some(account) when wantFollowing =>
+                    articles.feed(account.id, 10, offset)
+                | _ =>
+                    articles.list(viewerIdOf(viewer), {
+                      tag: ""
+                      author: ""
+                      favorited: ""
+                      limit: 10
+                      offset
+                    })
+              tags <- articles.tags()
+            }
             activeFeed = match viewer
               | Some(_) when wantFollowing => "following"
               | _ => "global"
             basePath = match activeFeed
               | "following" => "/?feed=following"
               | _ => ""
-            tags <- articles.tags()
-            => htmlResponse(homePage(viewer, result, tags, activeFeed, "", page, basePath))
+            => htmlResponse(homePage(viewer, loaded.result, loaded.tags, activeFeed, "", page, basePath))
           }
   }
   |> handleWebErrors
@@ -194,15 +196,17 @@ tagHandler =
     viewer <- Auth.optionalUser(cookieToken(request))
     page = clampPage(query.page)
     offset = (page - 1) * 10
-    result <- Articles.list(viewerIdOf(viewer), {
-      tag: params.tag
-      author: ""
-      favorited: ""
-      limit: 10
-      offset
-    })
-    tags <- Articles.tags()
-    => htmlResponse(homePage(viewer, result, tags, "tag", params.tag, page, "/tag/{params.tag}"))
+    loaded <- par (2) {
+      result <- Articles.list(viewerIdOf(viewer), {
+        tag: params.tag
+        author: ""
+        favorited: ""
+        limit: 10
+        offset
+      })
+      tags <- Articles.tags()
+    }
+    => htmlResponse(homePage(viewer, loaded.result, loaded.tags, "tag", params.tag, page, "/tag/{params.tag}"))
   }
   |> handleWebErrors
 
@@ -250,7 +254,16 @@ registerSubmitHandler =
         htmlStatus(registerPage(Option.none(), ["{cause.field} {cause.message}"]), 409) |>> sync
   |> handleWebErrors
 
-logoutAction = expireAuthCookie("/")
+logoutAction =
+  effect {
+    request <- HttpServerRequest.HttpServerRequest
+    auth <- Auth
+    _ <- match cookieToken(request)
+      | Some(token) => auth.logout(token)
+      | None => Effect.void
+    => expireAuthCookie("/")
+  }
+  |> handleWebErrors
 
 // --- Settings ---
 
@@ -450,7 +463,7 @@ deleteCommentSubmit =
 
 // --- Profiles ---
 
-profileHandler =
+renderProfile = (favoritesTab: Boolean) =>
   effect {
     request <- HttpServerRequest.HttpServerRequest
     params <- HttpRouter.schemaPathParams(UsernameParams) |> mapError(invalidParams)
@@ -458,37 +471,21 @@ profileHandler =
     viewer <- Auth.optionalUser(cookieToken(request))
     page = clampPage(query.page)
     offset = (page - 1) * 10
-    profile <- Profiles.get(params.username, viewerIdOf(viewer))
-    result <- Articles.list(viewerIdOf(viewer), {
-      tag: ""
-      author: params.username
-      favorited: ""
-      limit: 10
-      offset
-    })
-    => htmlResponse(profilePage(viewer, profile, result, false, page))
+    id = viewerIdOf(viewer)
+    articleQuery = match favoritesTab
+      | true => { tag: "", author: "", favorited: params.username, limit: 10, offset }
+      | false => { tag: "", author: params.username, favorited: "", limit: 10, offset }
+    loaded <- par (2) {
+      profile <- Profiles.get(params.username, id)
+      result <- Articles.list(id, articleQuery)
+    }
+    => htmlResponse(profilePage(viewer, loaded.profile, loaded.result, favoritesTab, page))
   }
   |> handleWebErrors
 
-favoritesProfileHandler =
-  effect {
-    request <- HttpServerRequest.HttpServerRequest
-    params <- HttpRouter.schemaPathParams(UsernameParams) |> mapError(invalidParams)
-    query <- HttpServerRequest.schemaSearchParams(PageQuery) |> mapError(invalidParams)
-    viewer <- Auth.optionalUser(cookieToken(request))
-    page = clampPage(query.page)
-    offset = (page - 1) * 10
-    profile <- Profiles.get(params.username, viewerIdOf(viewer))
-    result <- Articles.list(viewerIdOf(viewer), {
-      tag: ""
-      author: ""
-      favorited: params.username
-      limit: 10
-      offset
-    })
-    => htmlResponse(profilePage(viewer, profile, result, true, page))
-  }
-  |> handleWebErrors
+profileHandler = renderProfile(false)
+
+favoritesProfileHandler = renderProfile(true)
 
 followToggleHandler =
   effect {

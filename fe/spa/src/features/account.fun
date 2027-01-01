@@ -80,7 +80,7 @@ initEmptyToken = (step: AppInit, route: AppRoute, model: AppModel) =>
   ready = { ...model, auth: Guest }
   => match requiresAuth(route)
     | true =>
-        step.set({ ...ready, pageState: Ready }).run(Command.asNoop(loginCommand()))
+        step.set({ ...ready, pageState: Ready }).run(loginCommand())
     | false => match loadCommandFor(ready)
       | Some(command) => step.set(ready).run(command)
       | None => step.set({ ...ready, pageState: Ready })
@@ -103,7 +103,7 @@ handleCurrentUserLoaded = (step: AppUpdate, user: User) =>
   }
   next =
     match model.route
-      | { _tag: "Settings" } => fillSettingsFromUser(base, user)
+      | Settings => fillSettingsFromUser(base, user)
       | _ => base
   => match loadCommandFor(next)
     | None => step.set(next)
@@ -118,7 +118,7 @@ handleCurrentUserFailed = (step: AppUpdate) =>
     pageState: Ready
   }
   => match requiresAuth(model.route)
-    | true => step.set(base).run(Command.asNoop(loginCommand()))
+    | true => step.set(base).run(loginCommand())
     | false => match loadCommandFor(base)
       | None => step.set(base)
       | Some(command) => step.set({ ...base, pageState: Loading }).run(command)
@@ -134,7 +134,7 @@ handleAuthSucceeded = (step: AppUpdate, user: User) =>
     loginPassword: ""
     registerPassword: ""
   }
-  => step.set(next).run(Command.asNoop(homeCommand()))
+  => step.set(next).run(homeCommand())
 
 handleSettingsSucceeded = (step: AppUpdate, user: User) =>
   model = step.model
@@ -143,7 +143,7 @@ handleSettingsSucceeded = (step: AppUpdate, user: User) =>
     ...model
     auth: SignedIn(user)
     errors: []
-  }).run(Command.asNoop(profileCommand(user.username)))
+  }).run(profileCommand(user.username))
 
 handleSubmittedLogin = (step: AppUpdate) =>
   step.evolve({ errors: [] }).run(Login.make({
@@ -182,7 +182,7 @@ handleLoggedOut = (step: AppUpdate) =>
     requestId: model.requestId + 1
     errors: []
   }
-  => step.set(next).run(Command.asNoop(homeCommand()))
+  => step.set(next).run(homeCommand())
 
 updateAccountField = (step: AppUpdate, field: AccountField, value: String) =>
   match field

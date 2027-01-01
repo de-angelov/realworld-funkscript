@@ -1,5 +1,4 @@
 import { PageData } from "./types.fun"
-import { AccountEvent, LoggedOut } from "./messages.fun"
 import { AppModel } from "./model.fun"
 import { AppRoute, profileHref } from "./routes.fun"
 import { User } from "../../../common/contract.fun"
@@ -15,20 +14,20 @@ export NotFoundView = (h: AppH, model: AppModel) =>
       h.div.class("col-md-8 offset-md-2").children(
         h.h1("Something went wrong"),
         h.p("The page you requested could not be found."),
-        h.a.attr("href", "/").children("Back to home")
+        h.a.attr("href", AppRoute.Home.href()).children("Back to home")
       )
     )
   )
 
 AuthedNav = (h: AppH, user: User) => [
   h.li.class("nav-item").children(
-    h.a.class("nav-link").attr("href", "/editor").children(
+    h.a.class("nav-link").attr("href", AppRoute.Editor.href()).children(
       h.i.class("ion-compose"),
       " New Article"
     )
   ),
   h.li.class("nav-item").children(
-    h.a.class("nav-link").attr("href", "/settings").children(
+    h.a.class("nav-link").attr("href", AppRoute.Settings.href()).children(
       h.i.class("ion-gear-a"),
       " Settings"
     )
@@ -71,17 +70,17 @@ export Navbar = (h: AppH, model: AppModel) =>
 
 LocalPage = (h: AppH, model: AppModel) =>
   match model.route
-    | { _tag: "Login" } => LoginView(h, model)
-    | { _tag: "Register" } => RegisterView(h, model)
-    | { _tag: "Settings" } => SettingsView(h, model)
-    | { _tag: "Editor" } | { _tag: "EditArticle" } => EditorView(h, model)
+    | Login => LoginView(h, model)
+    | Register => RegisterView(h, model)
+    | Settings => SettingsView(h, model)
+    | Editor | EditArticle(_) => EditorView(h, model)
     | _ => NotFoundView(h, model)
 
 LoadedPage = (h: AppH, model: AppModel, page: PageData) =>
   route = model.route
   => match page
     | FeedData(list, tags) => match route
-      | { _tag: "Tag" } => HomeView(h, model, list, tags, route.params.tag)
+      | Tag({ params }) => HomeView(h, model, list, tags, params.tag)
       | _ => HomeView(h, model, list, tags, "")
     | ArticleData(article, comments) => ArticleView(h, model, article, comments)
     | ProfileData(profile, list) => ProfileView(h, model, profile, list)

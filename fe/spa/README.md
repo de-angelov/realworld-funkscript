@@ -2,7 +2,7 @@
 
 A separate single-page frontend for the Conduit RealWorld app, built with the
 [Effect UI](https://effect.website) framework shipped in `effect/ui`
-(`Component`, `UiSchema.TaggedEnum`, `Command`, `Router`, and the HTML
+(`Component`, `Command`, `Router`, FunkScript `schema` declarations, and the HTML
 vocabulary/host in `effect/ui/html`).
 
 It is written entirely in FunkScript using the `funkscript/vite` plugin and
