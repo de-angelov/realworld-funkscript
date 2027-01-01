@@ -4,16 +4,16 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/ht
 import { CommentId } from "./ids.fun"
 import { ArticleBody, ArticleListResponse, ArticleResponse, CommentResponse, CommentsResponse, ErrorResponse, LoginUserBody, NewCommentBody, ProfileResponse, RegisterUserBody, TagsResponse, UpdateUserBody, UserResponse } from "./contract.fun"
 
-authorization = Schema.String.check(Schema.isPattern(/^Token [A-Za-z0-9_-]+$/))
-member = { authorization }
-viewer = { authorization: Schema.optionalKey(authorization) }
-segment = Schema.String.check(Schema.isPattern(/^(?!\.{1,2}$).+$/))
-bySlug = { slug: segment }
-byName = { username: segment }
-pagination = {
-  limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))
-  offset: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-}
+schema AuthHeader = String |> check(isPattern(/^Token [A-Za-z0-9_-]+$/))
+schema PathSegment = String |> check(isPattern(/^(?!\.{1,2}$).+$/))
+schema PageLimit = Int |> check(isBetween({ minimum: 1, maximum: 100 }))
+schema PageOffset = Int |> check(isGreaterThanOrEqualTo(0))
+
+member = { authorization: AuthHeader }
+viewer = { authorization: Schema.optionalKey(AuthHeader) }
+bySlug = { slug: PathSegment }
+byName = { username: PathSegment }
+pagination = { limit: PageLimit, offset: PageOffset }
 filters = {
   ...pagination
   tag: Schema.optionalKey(Schema.String)
@@ -132,7 +132,7 @@ createComment = HttpApiEndpoint.post("createComment", "/api/articles/:slug/comme
   error: errors
 })
 deleteComment = HttpApiEndpoint.delete("deleteComment", "/api/articles/:slug/comments/:id", {
-  params: { slug: segment, id: CommentId }
+  params: { slug: PathSegment, id: CommentId }
   headers: member
   success: HttpApiSchema.NoContent
   error: errors

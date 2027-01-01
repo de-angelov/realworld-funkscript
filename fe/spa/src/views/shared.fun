@@ -1,29 +1,19 @@
 import { Html } from "effect/ui/html"
 import { AppMessage, ClickedFavorite, ClickedFollow, SocialEvent } from "../messages.fun"
 import { AppModel } from "../model.fun"
-import { AppRoute, profileHref, tagHref } from "../routes.fun"
+import { AppRoute, profileHref } from "../routes.fun"
 import { Article } from "../../../../common/contract.fun"
+import { DefaultEmpty, EmptyFeedMode, FollowingEmpty, avatarSrc as safeAvatarSrc, favoriteLabel } from "../../../../common/view.fun"
 
 export schema AppH = Html.H<AppMessage>
 
 export avatarSrc = (source: Option<String>): String =>
-  image = source |> getOrElse(() => "/default-avatar.svg")
-  absolute = (image |> startsWith("http://")) or (image |> startsWith("https://"))
-  local = image |> startsWith("/")
-  valid = absolute or local
-  match valid
-    | true => image
-    | false => "/default-avatar.svg"
+  source |> getOrElse(() => "") |> safeAvatarSrc
 
 export ErrorMessages = (h: AppH, errors: Array<String>) =>
   match errors.length
     | 0 => ""
     | _ => h.ul.class("error-messages").children(errors |> map((message) => h.li(message)))
-
-favoriteLabel = (favorited: Boolean, label: String) =>
-  match favorited
-    | true => "Unfavorite {label}"
-    | false => "Favorite {label}"
 
 export FavoriteButton = (h: AppH, article: Article, label: String) =>
   h.button
@@ -80,17 +70,17 @@ export Pagination = (h: AppH, currentPage: Number, totalCount: Number, hrefFor: 
           )
         )
 
-EmptyFeed = (h: AppH, kind: String) =>
+EmptyFeed = (h: AppH, kind: EmptyFeedMode) =>
   match kind
-    | "following" =>
+    | FollowingEmpty =>
         h.div.class("empty-feed-message").children(
           "Your feed is empty. ",
           h.a.attr("href", AppRoute.Home.href()).children("Browse the Global Feed"),
           " to discover authors to follow."
         )
-    | _ => h.div.class("empty-feed-message").children("No articles are here... yet.")
+    | DefaultEmpty => h.div.class("empty-feed-message").children("No articles are here... yet.")
 
-export ArticleFeed = (h: AppH, articles: Array<Article>, emptyKind: String) =>
+export ArticleFeed = (h: AppH, articles: Array<Article>, emptyKind: EmptyFeedMode) =>
   match articles.length
     | 0 => EmptyFeed(h, emptyKind)
     | _ => h.div.children(articles |> map((article) => ArticlePreview(h, article)))

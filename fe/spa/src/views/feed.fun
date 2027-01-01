@@ -1,33 +1,39 @@
-import { AppModel, isSignedIn } from "../model.fun"
+import { AppModel, isCurrentUser, isSignedIn } from "../model.fun"
 import { AppRoute, favoritesHref, homeHref, isFollowingFeed, pageOfRoute, profileHref, tagHref } from "../routes.fun"
 import { ArticleListResponse, Profile } from "../../../../common/contract.fun"
+import { DefaultEmpty, EmptyFeedMode, FeedTab, FollowingEmpty, FollowingFeed, GlobalFeed, TagFeed } from "../../../../common/view.fun"
 import { AppH, ArticleFeed, ErrorBanner, FollowButton, Pagination, avatarSrc } from "./shared.fun"
 
-feedName = (following: Boolean): String =>
+feedTabOf = (following: Boolean): FeedTab =>
+  match following
+    | true => FollowingFeed
+    | false => GlobalFeed
+
+feedParam = (following: Boolean): String =>
   match following
     | true => "following"
     | false => "global"
 
-emptyKindFor = (feed: String): String =>
-  match feed #= "following"
-    | true => "following"
-    | false => "default"
+emptyKindFor = (feed: FeedTab): EmptyFeedMode =>
+  match feed
+    | FollowingFeed => FollowingEmpty
+    | GlobalFeed | TagFeed => DefaultEmpty
 
-YourFeedTab = (h: AppH, authenticated: Boolean, activeFeed: String) =>
+YourFeedTab = (h: AppH, authenticated: Boolean, activeFeed: FeedTab) =>
   match authenticated
     | false => ""
     | true =>
         h.li.class("nav-item").children(
           h.a
-            .class(match activeFeed | "following" => "nav-link active" | _ => "nav-link")
+            .class(match activeFeed | FollowingFeed => "nav-link active" | GlobalFeed | TagFeed => "nav-link")
             .attr("href", homeHref("following", 1))
             .children("Your Feed")
         )
 
-GlobalFeedTab = (h: AppH, activeFeed: String) =>
+GlobalFeedTab = (h: AppH, activeFeed: FeedTab) =>
   h.li.class("nav-item").children(
     h.a
-      .class(match activeFeed | "global" => "nav-link active" | _ => "nav-link")
+      .class(match activeFeed | GlobalFeed => "nav-link active" | FollowingFeed | TagFeed => "nav-link")
       .attr("href", homeHref("global", 1))
       .children("Global Feed")
   )
@@ -45,9 +51,9 @@ export HomeView = (h: AppH, model: AppModel, list: ArticleListResponse, tags: Ar
   feedFollowing = isFollowingFeed(route)
   page = pageOfRoute(route)
   activeFeed = match activeTag #! ""
-    | true => "tag"
-    | false => feedName(feedFollowing)
-  feed = feedName(feedFollowing)
+    | true => TagFeed
+    | false => feedTabOf(feedFollowing)
+  feed = feedParam(feedFollowing)
   baseHref = (targetPage: Number): String =>
     match activeTag #! ""
       | true => tagHref(activeTag, targetPage)
@@ -87,10 +93,7 @@ export HomeView = (h: AppH, model: AppModel, list: ArticleListResponse, tags: Ar
   )
 
 ProfileAction = (h: AppH, model: AppModel, profile: Profile) =>
-  isOwner = match model.auth
-    | SignedIn(user) => user.username #= profile.username
-    | _ => false
-  => match isOwner
+  match isCurrentUser(model.auth, profile.username)
     | true =>
         h.a
           .class("btn btn-sm btn-outline-secondary action-btn")
@@ -145,7 +148,7 @@ export ProfileView = (h: AppH, model: AppModel, profile: Profile, list: ArticleL
             )
           ),
           ErrorBanner(h, model),
-          ArticleFeed(h, list.articles, "default"),
+          ArticleFeed(h, list.articles, DefaultEmpty),
           Pagination(h, page, list.articlesCount, baseHref)
         )
       )

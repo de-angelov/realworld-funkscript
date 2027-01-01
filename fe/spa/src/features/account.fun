@@ -8,10 +8,6 @@ import { SessionToken, User } from "../../../../common/contract.fun"
 
 schema AppInit = Component.Init<AppModel, AppMessage, Never, AppProps>
 
-schema CurrentUserArgs = {
-  token: SessionToken
-}
-
 schema UpdateSettingsArgs = {
   token: SessionToken
   username: String
@@ -25,7 +21,7 @@ schema RegisterArgs = UpdateSettingsArgs |> pick(["username", "email", "password
 
 schema LoginArgs = RegisterArgs |> pick(["email", "password"])
 
-LoadCurrentUser = Command.make("LoadCurrentUser", { args: CurrentUserArgs }, (args) =>
+LoadCurrentUser = Command.make("LoadCurrentUser", { args: schema { token: SessionToken } }, (args) =>
   callApi(
     (api) => api.currentUser({ headers: memberHeaders(args.token) }),
     (response) => AccountEvent(CurrentUserLoaded(response.user)),
@@ -68,11 +64,13 @@ UpdateSettings = Command.make("UpdateSettings", { args: UpdateSettingsArgs }, (a
 
 export fillSettingsFromUser = (model: AppModel, user: User): AppModel => ({
   ...model
-  settingsUsername: user.username
-  settingsEmail: user.email
-  settingsBio: user.bio |> getOrElse(() => "")
-  settingsImage: user.image |> getOrElse(() => "")
-  settingsPassword: ""
+  settings: {
+    username: user.username
+    email: user.email
+    bio: user.bio |> getOrElse(() => "")
+    image: user.image |> getOrElse(() => "")
+    password: ""
+  }
 })
 
 initEmptyToken = (step: AppInit, route: AppRoute, model: AppModel) =>
@@ -124,14 +122,13 @@ handleCurrentUserFailed = (step: AppUpdate) =>
 
 handleAuthSucceeded = (step: AppUpdate, user: User) =>
   storeToken(user.token)
-  model = step.model
   next = {
-    ...model
+    ...step.model
     auth: SignedIn(user)
     errors: []
     pageState: Loading
-    loginPassword: ""
-    registerPassword: ""
+    login.password: ""
+    register.password: ""
   }
   => step.set(next).run(homeCommand())
 
@@ -145,32 +142,16 @@ handleSettingsSucceeded = (step: AppUpdate, user: User) =>
   }).run(profileCommand(user.username))
 
 handleSubmittedLogin = (step: AppUpdate) =>
-  step.evolve({ errors: [] }).run(Login.make({
-    email: step.model.loginEmail
-    password: step.model.loginPassword
-  }))
+  step.evolve({ errors: [] }).run(Login.make(step.model.login))
 
 handleSubmittedRegister = (step: AppUpdate) =>
-  model = step.model
-  command = Register.make({
-    username: model.registerUsername
-    email: model.registerEmail
-    password: model.registerPassword
-  })
-  => step.evolve({ errors: [] }).run(command)
+  step.evolve({ errors: [] }).run(Register.make(step.model.register))
 
 handleSubmittedSettings = (step: AppUpdate) =>
   model = step.model
   => match tokenOf(model.auth)
     | None => model
-    | Some(token) => step.evolve({ errors: [] }).run(UpdateSettings.make({
-      token
-      username: model.settingsUsername
-      email: model.settingsEmail
-      bio: model.settingsBio
-      image: model.settingsImage
-      password: model.settingsPassword
-    }))
+    | Some(token) => step.evolve({ errors: [] }).run(UpdateSettings.make({ token, ...model.settings }))
 
 handleLoggedOut = (step: AppUpdate) =>
   model = step.model
@@ -184,17 +165,18 @@ handleLoggedOut = (step: AppUpdate) =>
   => step.set(next).run(homeCommand())
 
 updateAccountField = (step: AppUpdate, field: AccountField, value: String) =>
-  match field
-    | "loginEmail" => step.evolve({ loginEmail: value, errors: [] })
-    | "loginPassword" => step.evolve({ loginPassword: value, errors: [] })
-    | "registerUsername" => step.evolve({ registerUsername: value, errors: [] })
-    | "registerEmail" => step.evolve({ registerEmail: value, errors: [] })
-    | "registerPassword" => step.evolve({ registerPassword: value, errors: [] })
-    | "settingsUsername" => step.evolve({ settingsUsername: value, errors: [] })
-    | "settingsEmail" => step.evolve({ settingsEmail: value, errors: [] })
-    | "settingsBio" => step.evolve({ settingsBio: value, errors: [] })
-    | "settingsImage" => step.evolve({ settingsImage: value, errors: [] })
-    | "settingsPassword" => step.evolve({ settingsPassword: value, errors: [] })
+  model = step.model
+  => match field
+    | "loginEmail" => step.set({ ...model, login.email: value, errors: [] })
+    | "loginPassword" => step.set({ ...model, login.password: value, errors: [] })
+    | "registerUsername" => step.set({ ...model, register.username: value, errors: [] })
+    | "registerEmail" => step.set({ ...model, register.email: value, errors: [] })
+    | "registerPassword" => step.set({ ...model, register.password: value, errors: [] })
+    | "settingsUsername" => step.set({ ...model, settings.username: value, errors: [] })
+    | "settingsEmail" => step.set({ ...model, settings.email: value, errors: [] })
+    | "settingsBio" => step.set({ ...model, settings.bio: value, errors: [] })
+    | "settingsImage" => step.set({ ...model, settings.image: value, errors: [] })
+    | "settingsPassword" => step.set({ ...model, settings.password: value, errors: [] })
 
 export updateAccount = (step: AppUpdate, message: AccountMessage) =>
   match message

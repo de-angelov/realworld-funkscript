@@ -4,21 +4,22 @@ import { ArticleFailed, ArticleSaved, EditorEvent, EditorField, EditorMessage } 
 import { AppModel, AppUpdate, Loading } from "../model.fun"
 import { articleCommand } from "../routes.fun"
 import { SessionToken, Article } from "../../../../common/contract.fun"
+import { parseTags } from "../../../../common/view.fun"
 
 schema SaveTarget =
   | CreateArticle
   | UpdateArticle(slug: String)
 
-schema SaveArticleArgs = {
-  token: SessionToken
-  target: SaveTarget
-  title: String
-  description: String
-  body: String
-  tagList: Array<String>
-}
-
-SaveArticle = Command.make("SaveArticle", { args: SaveArticleArgs }, (args) =>
+SaveArticle = Command.make("SaveArticle", {
+  args: schema {
+    token: SessionToken
+    target: SaveTarget
+    title: String
+    description: String
+    body: String
+    tagList: Array<String>
+  }
+}, (args) =>
   headers = memberHeaders(args.token)
   payload = { article: {
     title: args.title
@@ -37,26 +38,19 @@ SaveArticle = Command.make("SaveArticle", { args: SaveArticleArgs }, (args) =>
   )
 )
 
-parseTagInput = (raw: String): Array<String> =>
-  raw
-  |> split(/[,\s]+/)
-  |> map((tag) => tag |> trim)
-  |> filter((tag) => tag #! "")
-
 addTags = (existing: Array<String>, raw: String): Array<String> =>
-  added = parseTagInput(raw)
-  extra = added |> filter((tag) => not (existing |> contains(tag)))
+  extra = parseTags(raw) |> filter((tag) => not (existing |> contains(tag)))
   => [...existing, ...extra]
 
 submitArticle = (step: AppUpdate, token: SessionToken, target: SaveTarget) =>
-  model = step.model
+  editor = step.model.editor
   command = SaveArticle.make({
     token
     target
-    title: model.editorTitle
-    description: model.editorDescription
-    body: model.editorBody
-    tagList: addTags(model.editorTags, model.editorTagInput)
+    title: editor.title
+    description: editor.description
+    body: editor.body
+    tagList: addTags(editor.tags, editor.tagInput)
   })
   => step.evolve({ errors: [] }).run(command)
 
@@ -71,41 +65,51 @@ handleSubmittedArticle = (step: AppUpdate) =>
       | _ => step.model
 
 handleArticleSaved = (step: AppUpdate, article: Article) =>
-  model = step.model
-  => step.set({
-    ...model
+  step.set({
+    ...step.model
     errors: []
     pageState: Loading
   }).run(articleCommand(article.slug))
 
 handleAddedEditorTag = (step: AppUpdate) =>
-  step.set({
+  editor = step.model.editor
+  => step.set({
     ...step.model
-    editorTags: addTags(step.model.editorTags, step.model.editorTagInput)
-    editorTagInput: ""
+    editor: {
+      ...editor
+      tags: addTags(editor.tags, editor.tagInput)
+      tagInput: ""
+    }
   })
 
 handleRemovedEditorTag = (step: AppUpdate, tag: String) =>
-  step.set({
+  editor = step.model.editor
+  => step.set({
     ...step.model
-    editorTags: step.model.editorTags |> filter((item) => item #! tag)
+    editor: {
+      ...editor
+      tags: editor.tags |> filter((item) => item #! tag)
+    }
   })
 
 export fillEditor = (model: AppModel, article: Article): AppModel => ({
   ...model
-  editorTitle: article.title
-  editorDescription: article.description
-  editorBody: article.body |> getOrElse(() => "")
-  editorTagInput: ""
-  editorTags: article.tagList
+  editor: {
+    title: article.title
+    description: article.description
+    body: article.body |> getOrElse(() => "")
+    tagInput: ""
+    tags: article.tagList
+  }
 })
 
 updateEditorField = (step: AppUpdate, field: EditorField, value: String) =>
-  match field
-    | "editorTitle" => step.evolve({ editorTitle: value, errors: [] })
-    | "editorDescription" => step.evolve({ editorDescription: value, errors: [] })
-    | "editorBody" => step.evolve({ editorBody: value, errors: [] })
-    | "editorTagInput" => step.evolve({ editorTagInput: value, errors: [] })
+  model = step.model
+  => match field
+    | "title" => step.set({ ...model, editor.title: value, errors: [] })
+    | "description" => step.set({ ...model, editor.description: value, errors: [] })
+    | "body" => step.set({ ...model, editor.body: value, errors: [] })
+    | "tagInput" => step.set({ ...model, editor.tagInput: value, errors: [] })
 
 export updateEditor = (step: AppUpdate, message: EditorMessage) =>
   match message

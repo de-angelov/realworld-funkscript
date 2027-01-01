@@ -8,7 +8,7 @@ import { EditorView } from "./views/editor.fun"
 import { HomeView, ProfileView } from "./views/feed.fun"
 import { AppH, ErrorMessages, avatarSrc } from "./views/shared.fun"
 
-export NotFoundView = (h: AppH, model: AppModel) =>
+export NotFoundView = (h: AppH) =>
   h.div.class("container page").children(
     h.div.class("row").children(
       h.div.class("col-md-8 offset-md-2").children(
@@ -74,7 +74,7 @@ LocalPage = (h: AppH, model: AppModel) =>
     | Register => RegisterView(h, model)
     | Settings => SettingsView(h, model)
     | Editor | EditArticle(_) => EditorView(h, model)
-    | _ => NotFoundView(h, model)
+    | _ => NotFoundView(h)
 
 LoadedPage = (h: AppH, model: AppModel, page: PageData) =>
   route = model.route

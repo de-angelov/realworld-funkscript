@@ -16,8 +16,8 @@ export EditorView = (h: AppH, model: AppModel) =>
                 .attr("type", "text")
                 .attr("placeholder", "Article Title")
                 .attr("required", "")
-                .value(model.editorTitle)
-                .on("input", (event) => EditorEvent(EditorFieldChanged("editorTitle", event.value)))
+                .value(model.editor.title)
+                .on("input", (event) => EditorEvent(EditorFieldChanged("title", event.value)))
             ),
             h.fieldset.class("form-group").children(
               h.input
@@ -26,8 +26,8 @@ export EditorView = (h: AppH, model: AppModel) =>
                 .attr("type", "text")
                 .attr("placeholder", "What's this article about?")
                 .attr("required", "")
-                .value(model.editorDescription)
-                .on("input", (event) => EditorEvent(EditorFieldChanged("editorDescription", event.value)))
+                .value(model.editor.description)
+                .on("input", (event) => EditorEvent(EditorFieldChanged("description", event.value)))
             ),
             h.fieldset.class("form-group").children(
               h.textarea
@@ -36,19 +36,19 @@ export EditorView = (h: AppH, model: AppModel) =>
                 .attr("rows", "8")
                 .attr("placeholder", "Write your article (in markdown)")
                 .attr("required", "")
-                .value(model.editorBody)
-                .on("input", (event) => EditorEvent(EditorFieldChanged("editorBody", event.value)))
+                .value(model.editor.body)
+                .on("input", (event) => EditorEvent(EditorFieldChanged("body", event.value)))
             ),
             h.fieldset.class("form-group").children(
               h.input
                 .class("form-control")
                 .attr("type", "text")
                 .attr("placeholder", "Enter tags")
-                .value(model.editorTagInput)
-                .on("input", (event) => EditorEvent(EditorFieldChanged("editorTagInput", event.value)))
+                .value(model.editor.tagInput)
+                .on("input", (event) => EditorEvent(EditorFieldChanged("tagInput", event.value)))
                 .on("keydown", (event) => match event.key #= "Enter" | true => EditorEvent(AddedEditorTag) | false => Ignored, { preventDefault: true }),
               h.div.class("tag-list").children(
-                model.editorTags |> map((tag) =>
+                model.editor.tags |> map((tag) =>
                   h.span.class("tag-pill tag-default").children(
                     tag,
                     " ",

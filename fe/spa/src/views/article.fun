@@ -1,14 +1,11 @@
 import { ArticleEvent, ClickedDeleteArticle, ClickedDeleteComment, CommentBodyChanged, SubmittedComment } from "../messages.fun"
-import { AppModel } from "../model.fun"
+import { AppModel, isCurrentUser } from "../model.fun"
 import { AppRoute, profileHref } from "../routes.fun"
 import { Article, Comment } from "../../../../common/contract.fun"
 import { AppH, ErrorBanner, FavoriteButton, FollowButton, avatarSrc } from "./shared.fun"
 
 ArticleAuthorActions = (h: AppH, model: AppModel, article: Article) =>
-  isAuthor = match model.auth
-    | SignedIn(user) => user.username #= article.author.username
-    | _ => false
-  => match isAuthor
+  match isCurrentUser(model.auth, article.author.username)
     | true => [
         h.a
           .class("btn btn-sm btn-outline-secondary")
@@ -23,10 +20,7 @@ ArticleAuthorActions = (h: AppH, model: AppModel, article: Article) =>
     | false => [FollowButton(h, article.author.username, article.author.following)]
 
 CommentModOptions = (h: AppH, comment: Comment, model: AppModel) =>
-  isAuthor = match model.auth
-    | SignedIn(user) => user.username #= comment.author.username
-    | _ => false
-  => match isAuthor
+  match isCurrentUser(model.auth, comment.author.username)
     | true =>
         h.span.class("mod-options").children(
           h.i.class("ion-trash-a").on("click", ArticleEvent(ClickedDeleteComment(comment.id))).children("×")

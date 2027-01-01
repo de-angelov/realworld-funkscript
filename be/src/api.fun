@@ -5,7 +5,7 @@ import { Auth } from "./auth.fun"
 import { Articles } from "./articles.fun"
 import { Comments } from "./comments.fun"
 import { Profiles } from "./profiles.fun"
-import { ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow, commentIdOf, viewerIdOf } from "./domain.fun"
+import { ArticleRecord, ArticleSummary, CommentParams, CommentRecord, ProfileRecord, SlugParams, UserRow, UsernameParams, commentIdOf, parseIntParam, viewerIdOf } from "./domain.fun"
 import { endpoints } from "../../common/http.fun"
 import { SessionToken, Profile, UserResponse, LoginUserBody, ArticleBody, NewCommentBody, RegisterUserBody, UpdateUserBody } from "../../common/contract.fun"
 import { AppError, Conflict, CryptoError, DatabaseError, Forbidden, InvalidCredentials, NotFound, Unauthorized, ValidationError } from "./errors.fun"
@@ -34,10 +34,6 @@ userJson = (user: UserRow, token: SessionToken) =>
       image: storedText(user.image)
     }
   })
-
-profileJson = (p: ProfileRecord) => ({
-  profile: authorJson(p)
-})
 
 articleSummaryJson = (a: ArticleSummary) => ({
   slug: a.slug
@@ -68,32 +64,9 @@ commentJson = (c: CommentRecord) => ({
   author: authorJson(c.author)
 })
 
-commentResponseJson = (c: CommentRecord) => ({
-  comment: commentJson(c)
-})
-
-commentsResponseJson = (comments: Array<CommentRecord>) => ({
-  comments: comments |> map(commentJson)
-})
-
-tagsResponseJson = (tags: Array<String>) => ({ tags })
-
 errorsJson = (field: String, message: String) => ({
   errors: Record.singleton(field, [message])
 })
-
-schema SlugParams = {
-  slug: String
-}
-
-schema UsernameParams = {
-  username: String
-}
-
-schema CommentParams = {
-  slug: String
-  id: String
-}
 
 schema ArticleListQuery = {
   tag: String = ""
@@ -135,10 +108,6 @@ bearerToken = (request: HttpServerRequest.HttpServerRequest): Option<SessionToke
     | Some(header) when header |> startsWith("Token ") =>
         Schema.decodeUnknownOption(SessionToken)(header |> slice(6) |> trim)
     | _ => Option.none()
-
-parseIntParam = (value: String, fallback: Number) =>
-  decoded = Schema.decodeUnknownOption(Schema.NumberFromString.check(Schema.isInt()))(value)
-  => decoded |> Option.getOrElse(() => fallback)
 
 clampLimit = (value: String) =>
   parsed = parseIntParam(value, 20)
@@ -227,7 +196,7 @@ getProfileHandler =
     username <- usernameParam
     viewerId <- currentViewerId
     profile <- Profiles.get(username, viewerId)
-    => jsonResponse(profileJson(profile), 200)
+    => jsonResponse({ profile: authorJson(profile) }, 200)
   }
   |> handleErrors
 
@@ -236,7 +205,7 @@ followProfileHandler =
     username <- usernameParam
     user <- currentMember
     profile <- Profiles.follow(username, user.id)
-    => jsonResponse(profileJson(profile), 200)
+    => jsonResponse({ profile: authorJson(profile) }, 200)
   }
   |> handleErrors
 
@@ -245,7 +214,7 @@ unfollowProfileHandler =
     username <- usernameParam
     user <- currentMember
     profile <- Profiles.unfollow(username, user.id)
-    => jsonResponse(profileJson(profile), 200)
+    => jsonResponse({ profile: authorJson(profile) }, 200)
   }
   |> handleErrors
 
@@ -333,7 +302,7 @@ unfavoriteHandler =
 tagsHandler =
   effect {
     tags <- Articles.tags()
-    => jsonResponse(tagsResponseJson(tags), 200)
+    => jsonResponse({ tags }, 200)
   }
   |> handleErrors
 
@@ -344,7 +313,7 @@ listCommentsHandler =
     slug <- slugParam
     viewerId <- currentViewerId
     comments <- Comments.list(slug, viewerId)
-    => jsonResponse(commentsResponseJson(comments), 200)
+    => jsonResponse({ comments: comments |> map(commentJson) }, 200)
   }
   |> handleErrors
 
@@ -355,7 +324,7 @@ createCommentHandler =
     body <- HttpServerRequest.schemaBodyJson(NewCommentBody) |> mapError(invalidBody)
     bodyField: JSNullish<String> = body.comment.body
     comment <- Comments.create(user, slug, bodyField)
-    => jsonResponse(commentResponseJson(comment), 201)
+    => jsonResponse({ comment: commentJson(comment) }, 201)
   }
   |> handleErrors
 
@@ -371,25 +340,30 @@ deleteCommentHandler =
 
 apiNotFoundHandler = jsonResponse(errorsJson("route", "not found"), 404)
 
+schema ApiMethod = "GET" | "POST" | "PUT" | "DELETE"
+
+route = <E, R>(endpoint: { method: ApiMethod, path: HttpRouter.PathInput }, handler: Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
+  HttpRouter.add(endpoint.method, endpoint.path, handler)
+
 export apiRoutes = Layer.mergeAll(
-  HttpRouter.add(endpoints.register.method, endpoints.register.path, registerHandler),
-  HttpRouter.add(endpoints.login.method, endpoints.login.path, loginHandler),
-  HttpRouter.add(endpoints.currentUser.method, endpoints.currentUser.path, currentUserHandler),
-  HttpRouter.add(endpoints.updateUser.method, endpoints.updateUser.path, updateUserHandler),
-  HttpRouter.add(endpoints.getProfile.method, endpoints.getProfile.path, getProfileHandler),
-  HttpRouter.add(endpoints.followProfile.method, endpoints.followProfile.path, followProfileHandler),
-  HttpRouter.add(endpoints.unfollowProfile.method, endpoints.unfollowProfile.path, unfollowProfileHandler),
-  HttpRouter.add(endpoints.feed.method, endpoints.feed.path, feedHandler),
-  HttpRouter.add(endpoints.listArticles.method, endpoints.listArticles.path, listArticlesHandler),
-  HttpRouter.add(endpoints.createArticle.method, endpoints.createArticle.path, createArticleHandler),
-  HttpRouter.add(endpoints.getArticle.method, endpoints.getArticle.path, getArticleHandler),
-  HttpRouter.add(endpoints.updateArticle.method, endpoints.updateArticle.path, updateArticleHandler),
-  HttpRouter.add(endpoints.deleteArticle.method, endpoints.deleteArticle.path, deleteArticleHandler),
-  HttpRouter.add(endpoints.favorite.method, endpoints.favorite.path, favoriteHandler),
-  HttpRouter.add(endpoints.unfavorite.method, endpoints.unfavorite.path, unfavoriteHandler),
-  HttpRouter.add(endpoints.listComments.method, endpoints.listComments.path, listCommentsHandler),
-  HttpRouter.add(endpoints.createComment.method, endpoints.createComment.path, createCommentHandler),
-  HttpRouter.add(endpoints.deleteComment.method, endpoints.deleteComment.path, deleteCommentHandler),
-  HttpRouter.add(endpoints.tags.method, endpoints.tags.path, tagsHandler),
+  route(endpoints.register, registerHandler),
+  route(endpoints.login, loginHandler),
+  route(endpoints.currentUser, currentUserHandler),
+  route(endpoints.updateUser, updateUserHandler),
+  route(endpoints.getProfile, getProfileHandler),
+  route(endpoints.followProfile, followProfileHandler),
+  route(endpoints.unfollowProfile, unfollowProfileHandler),
+  route(endpoints.feed, feedHandler),
+  route(endpoints.listArticles, listArticlesHandler),
+  route(endpoints.createArticle, createArticleHandler),
+  route(endpoints.getArticle, getArticleHandler),
+  route(endpoints.updateArticle, updateArticleHandler),
+  route(endpoints.deleteArticle, deleteArticleHandler),
+  route(endpoints.favorite, favoriteHandler),
+  route(endpoints.unfavorite, unfavoriteHandler),
+  route(endpoints.listComments, listCommentsHandler),
+  route(endpoints.createComment, createCommentHandler),
+  route(endpoints.deleteComment, deleteCommentHandler),
+  route(endpoints.tags, tagsHandler),
   HttpRouter.add("*", "/api/*", apiNotFoundHandler)
 )

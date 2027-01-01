@@ -116,6 +116,7 @@ common/
   contract.fun    Shared HTTP request/response schemas and types (BE + FE + SSR)
   http.fun        Shared Effect HttpApi endpoint definitions
   ids.fun         Branded positive integer ID schemas
+  view.fun        Shared view and tag formatting helpers (SSR + SPA)
 be/
   src/            FunkScript backend: API routes, services, SQLite, auth
     api.fun       /api JSON HTTP routes and error mapping

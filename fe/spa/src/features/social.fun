@@ -6,19 +6,7 @@ import { Loaded, AppUpdate } from "../model.fun"
 import { loginCommand } from "../routes.fun"
 import { SessionToken, Article, Profile } from "../../../../common/contract.fun"
 
-schema ToggleFavoriteArgs = {
-  token: SessionToken
-  slug: String
-  favorited: Boolean
-}
-
-schema ToggleFollowArgs = {
-  token: SessionToken
-  username: String
-  following: Boolean
-}
-
-ToggleFavorite = Command.make("ToggleFavorite", { args: ToggleFavoriteArgs }, (args) =>
+ToggleFavorite = Command.make("ToggleFavorite", { args: schema { token: SessionToken, slug: String, favorited: Boolean } }, (args) =>
   request = { headers: memberHeaders(args.token), params: { slug: args.slug } }
   send = (api: ConduitClient) =>
     match args.favorited
@@ -31,7 +19,7 @@ ToggleFavorite = Command.make("ToggleFavorite", { args: ToggleFavoriteArgs }, (a
   )
 )
 
-ToggleFollow = Command.make("ToggleFollow", { args: ToggleFollowArgs }, (args) =>
+ToggleFollow = Command.make("ToggleFollow", { args: schema { token: SessionToken, username: String, following: Boolean } }, (args) =>
   request = { headers: memberHeaders(args.token), params: { username: args.username } }
   send = (api: ConduitClient) =>
     match args.following

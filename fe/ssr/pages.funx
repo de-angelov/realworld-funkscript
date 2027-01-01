@@ -1,14 +1,13 @@
 // Server-rendered HTML pages for the Conduit frontend.
 import type { Children } from "@kitajs/html"
 import { expectSync } from "funkscript/runtime"
+import { DefaultEmpty, EmptyFeedMode, FeedTab, FollowingEmpty, FollowingFeed, GlobalFeed, TagFeed, avatarSrc, favoriteLabel } from "../../common/view.fun"
 import { ArticleListResult, ArticleRecord, ArticleSummary, CommentRecord, ProfileRecord, UserRow } from "../../be/src/domain.fun"
 
-avatarSrc = (image: String) =>
-  absolute = (image |> startsWith("http://")) or (image |> startsWith("https://"))
-  local = image |> startsWith("/")
-  match absolute or local
-    | true => image
-    | false => "/default-avatar.svg"
+isSameUser = (viewer: Option<UserRow>, username: String): Boolean =>
+  match viewer
+    | Some(account) => account.username #= username
+    | None => false
 
 errorMessages = (errors: Array<String>) =>
   match errors.length
@@ -93,11 +92,6 @@ FollowButton = (username: String, following: Boolean, returnTo: String) =>
     </button>
   </form>
 
-favoriteLabel = (favorited: Boolean, label: String) =>
-  match favorited
-    | true => "Unfavorite {label}"
-    | false => "Favorite {label}"
-
 FavoriteButton = (slug: String, favorited: Boolean, favoritesCount: Number, returnTo: String, label: String) =>
   <form method="post" action="/article/{slug}/favorite" class="inline-form">
     <input type="hidden" name="returnTo" value={returnTo} />
@@ -136,12 +130,12 @@ YourFeedEmpty = () =>
     Your feed is empty. <a href="/">Browse the Global Feed</a> to discover authors to follow.
   </div>
 
-ArticleList = (result: ArticleListResult, returnTo: String, emptyMode: String) =>
+ArticleList = (result: ArticleListResult, returnTo: String, emptyMode: EmptyFeedMode) =>
   match result.articles.length
     | 0 =>
         match emptyMode
-          | "following" => YourFeedEmpty()
-          | _ => <div class="empty-feed-message">No articles are here... yet.</div>
+          | FollowingEmpty => YourFeedEmpty()
+          | DefaultEmpty => <div class="empty-feed-message">No articles are here... yet.</div>
     | _ =>
         <>
           {result.articles |> map((article) => ArticlePreview(article, returnTo))}
@@ -181,9 +175,9 @@ Pagination = (currentPage: Number, totalCount: Number, basePath: String) =>
           {pages |> map((page) => PageItem(page, currentPage, basePath))}
         </nav>
 
-YourFeedTab = (activeFeed: String) =>
+YourFeedTab = (activeFeed: FeedTab) =>
   <li class="nav-item">
-    <a class={match activeFeed | "following" => "nav-link active" | _ => "nav-link"} href="/?feed=following">Your Feed</a>
+    <a class={match activeFeed | FollowingFeed => "nav-link active" | GlobalFeed | TagFeed => "nav-link"} href="/?feed=following">Your Feed</a>
   </li>
 
 TagTab = (activeTag: String) =>
@@ -194,12 +188,17 @@ TagTab = (activeTag: String) =>
           <a class="nav-link active" href="/tag/{tag}" safe>#{tag}</a>
         </li>
 
-FeedOwnerTab = (user: Option<UserRow>, activeFeed: String) =>
+FeedOwnerTab = (user: Option<UserRow>, activeFeed: FeedTab) =>
   match user
     | Some(_) => YourFeedTab(activeFeed)
     | None => ""
 
-export homePage = (user: Option<UserRow>, result: ArticleListResult, tags: Array<String>, activeFeed: String, activeTag: String, page: Number, basePath: String) =>
+emptyModeFor = (feed: FeedTab): EmptyFeedMode =>
+  match feed
+    | FollowingFeed => FollowingEmpty
+    | GlobalFeed | TagFeed => DefaultEmpty
+
+export homePage = (user: Option<UserRow>, result: ArticleListResult, tags: Array<String>, activeFeed: FeedTab, activeTag: String, page: Number, basePath: String) =>
   renderPage("Home", user, <>
     <div class="banner">
       <div class="container">
@@ -214,12 +213,12 @@ export homePage = (user: Option<UserRow>, result: ArticleListResult, tags: Array
             <ul class="nav nav-pills outline-active">
               {FeedOwnerTab(user, activeFeed)}
               <li class="nav-item">
-                <a class={match activeFeed | "global" => "nav-link active" | _ => "nav-link"} href="/">Global Feed</a>
+                <a class={match activeFeed | GlobalFeed => "nav-link active" | FollowingFeed | TagFeed => "nav-link"} href="/">Global Feed</a>
               </li>
               {TagTab(activeTag)}
             </ul>
           </div>
-          {ArticleList(result, "", activeFeed)}
+          {ArticleList(result, "", emptyModeFor(activeFeed))}
           {Pagination(page, result.articlesCount, basePath)}
         </div>
         <div class="col-md-3">
@@ -370,11 +369,7 @@ export editorPage = (user: UserRow, article: Option<ArticleRecord>, errors: Arra
   </div>)
 
 ProfileAction = (user: Option<UserRow>, profile: ProfileRecord, returnTo: String) =>
-  isOwner =
-    match user
-      | Some(account) when account.username #= profile.username => true
-      | _ => false
-  => match isOwner
+  match isSameUser(user, profile.username)
     | true =>
         <a class="btn btn-sm btn-outline-secondary action-btn" href="/settings">Edit Profile Settings</a>
     | false => FollowButton(profile.username, profile.following, returnTo)
@@ -410,7 +405,7 @@ export profilePage = (user: Option<UserRow>, profile: ProfileRecord, result: Art
               </li>
             </ul>
           </div>
-          {ArticleList(result, basePath, "")}
+          {ArticleList(result, basePath, DefaultEmpty)}
           {Pagination(page, result.articlesCount, basePath)}
         </div>
       </div>
@@ -418,11 +413,7 @@ export profilePage = (user: Option<UserRow>, profile: ProfileRecord, result: Art
   </div>)
 
 CommentModOptions = (comment: CommentRecord, slug: String, viewer: Option<UserRow>) =>
-  isAuthor =
-    match viewer
-      | Some(account) when account.username #= comment.author.username => true
-      | _ => false
-  => match isAuthor
+  match isSameUser(viewer, comment.author.username)
     | true =>
         <span class="mod-options">
           <form method="post" action="/article/{slug}/comments/{comment.id}/delete" class="inline-form">
@@ -463,12 +454,8 @@ CommentForm = (slug: String, viewer: Option<UserRow>) =>
         <p><a href="/login">Sign in</a> or <a href="/register">sign up</a> to add comments on this article.</p>
 
 ArticleAuthorActions = (user: Option<UserRow>, article: ArticleRecord) =>
-  isAuthor =
-    match user
-      | Some(account) when account.username #= article.author.username => true
-      | _ => false
   returnTo = "/article/{article.slug}"
-  => match isAuthor
+  => match isSameUser(user, article.author.username)
     | true =>
         <>
           <a class="btn btn-sm btn-outline-secondary" href="/editor/{article.slug}">Edit Article</a>

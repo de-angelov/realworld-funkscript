@@ -18,7 +18,7 @@ export schema AccountMessage =
   | SettingsFailed(message: String)
   | LoggedOut
 
-export schema EditorField = "editorTitle" | "editorDescription" | "editorBody" | "editorTagInput"
+export schema EditorField = "title" | "description" | "body" | "tagInput"
 
 export schema EditorMessage =
   | EditorFieldChanged(field: EditorField, value: String)

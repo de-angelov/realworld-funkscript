@@ -7,24 +7,7 @@ import { AppUpdate, Loaded, tokenOf } from "../model.fun"
 import { homeCommand } from "../routes.fun"
 import { SessionToken, Comment } from "../../../../common/contract.fun"
 
-schema DeleteArticleArgs = {
-  token: SessionToken
-  slug: String
-}
-
-schema AddCommentArgs = {
-  token: SessionToken
-  slug: String
-  body: String
-}
-
-schema DeleteCommentArgs = {
-  token: SessionToken
-  slug: String
-  id: CommentId
-}
-
-DeleteArticle = Command.make("DeleteArticle", { args: DeleteArticleArgs }, (args) =>
+DeleteArticle = Command.make("DeleteArticle", { args: schema { token: SessionToken, slug: String } }, (args) =>
   callApi(
     (api) => api.deleteArticle({ headers: memberHeaders(args.token), params: { slug: args.slug } }),
     (_) => ArticleEvent(ArticleDeleted),
@@ -32,7 +15,7 @@ DeleteArticle = Command.make("DeleteArticle", { args: DeleteArticleArgs }, (args
   )
 )
 
-AddComment = Command.make("AddComment", { args: AddCommentArgs }, (args) =>
+AddComment = Command.make("AddComment", { args: schema { token: SessionToken, slug: String, body: String } }, (args) =>
   callApi(
     (api) => api.createComment({ headers: memberHeaders(args.token), params: { slug: args.slug }, payload: { comment: { body: args.body } } }),
     (response) => ArticleEvent(CommentAdded(args.slug, response.comment)),
@@ -40,7 +23,7 @@ AddComment = Command.make("AddComment", { args: AddCommentArgs }, (args) =>
   )
 )
 
-DeleteComment = Command.make("DeleteComment", { args: DeleteCommentArgs }, (args) =>
+DeleteComment = Command.make("DeleteComment", { args: schema { token: SessionToken, slug: String, id: CommentId } }, (args) =>
   callApi(
     (api) => api.deleteComment({ headers: memberHeaders(args.token), params: { slug: args.slug, id: args.id } }),
     (_) => ArticleEvent(CommentDeleted(args.slug, args.id)),

@@ -22,10 +22,47 @@ export isSignedIn = (auth: AuthState): Boolean =>
     | SignedIn(_) => true
     | CheckingSession | Guest => false
 
+export isCurrentUser = (auth: AuthState, username: String): Boolean =>
+  match auth
+    | SignedIn(user) => user.username #= username
+    | CheckingSession | Guest => false
+
 export tokenOf = (auth: AuthState): Option<SessionToken> =>
   match auth
     | SignedIn(user) => Option.some(user.token)
     | CheckingSession | Guest => Option.none()
+
+export schema LoginForm = {
+  email: String
+  password: String
+}
+
+export schema RegisterForm = {
+  username: String
+  email: String
+  password: String
+}
+
+export schema SettingsForm = {
+  username: String
+  email: String
+  bio: String
+  image: String
+  password: String
+}
+
+export schema EditorForm = {
+  title: String
+  description: String
+  body: String
+  tagInput: String
+  tags: Array<String>
+}
+
+export emptyLoginForm: LoginForm = { email: "", password: "" }
+export emptyRegisterForm: RegisterForm = { username: "", email: "", password: "" }
+export emptySettingsForm: SettingsForm = { username: "", email: "", bio: "", image: "", password: "" }
+export emptyEditorForm: EditorForm = { title: "", description: "", body: "", tagInput: "", tags: [] }
 
 export schema AppModel = {
   route: AppRoute
@@ -33,21 +70,10 @@ export schema AppModel = {
   requestId: Number
   pageState: PageState
   errors: Array<String>
-  loginEmail: String
-  loginPassword: String
-  registerUsername: String
-  registerEmail: String
-  registerPassword: String
-  settingsUsername: String
-  settingsEmail: String
-  settingsBio: String
-  settingsImage: String
-  settingsPassword: String
-  editorTitle: String
-  editorDescription: String
-  editorBody: String
-  editorTagInput: String
-  editorTags: Array<String>
+  login: LoginForm
+  register: RegisterForm
+  settings: SettingsForm
+  editor: EditorForm
   commentBody: String
 }
 
@@ -61,21 +87,10 @@ export initialModel = (route: AppRoute): AppModel => {
   requestId: 0
   pageState: Loading
   errors: []
-  loginEmail: ""
-  loginPassword: ""
-  registerUsername: ""
-  registerEmail: ""
-  registerPassword: ""
-  settingsUsername: ""
-  settingsEmail: ""
-  settingsBio: ""
-  settingsImage: ""
-  settingsPassword: ""
-  editorTitle: ""
-  editorDescription: ""
-  editorBody: ""
-  editorTagInput: ""
-  editorTags: []
+  login: emptyLoginForm
+  register: emptyRegisterForm
+  settings: emptySettingsForm
+  editor: emptyEditorForm
   commentBody: ""
 }
 

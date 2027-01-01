@@ -5,7 +5,7 @@ import { updateArticle } from "./features/article.fun"
 import { fillEditor, updateEditor } from "./features/editor.fun"
 import { updateSocial } from "./features/social.fun"
 import { AppMessage, ChangedRoute } from "./messages.fun"
-import { AppModel, AppProps, AppUpdate, Loading, Loaded, Ready, LoadError } from "./model.fun"
+import { AppModel, AppProps, AppUpdate, Loading, Loaded, Ready, LoadError, emptyEditorForm } from "./model.fun"
 import { loadCommandFor } from "./page-load.fun"
 import { AppRoute, loginCommand, requiresAuth } from "./routes.fun"
 import { PageData } from "./types.fun"
@@ -31,15 +31,7 @@ handleChangedRoute = (step: AppUpdate, route: AppRoute) =>
     | Guest when requiresAuth(route) => step.set(base).run(loginCommand())
     | SignedIn(user) => match route
       | Settings => step.set(fillSettingsFromUser({ ...base, pageState: Ready }, user))
-      | Editor => step.set({
-        ...base
-        pageState: Ready
-        editorTitle: ""
-        editorDescription: ""
-        editorBody: ""
-        editorTagInput: ""
-        editorTags: []
-      })
+      | Editor => step.set({ ...base, pageState: Ready, editor: emptyEditorForm })
       | _ => handleRouteCommand(step, base)
     | Guest => handleRouteCommand(step, base)
 

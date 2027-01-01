@@ -1,7 +1,6 @@
 // Shared RealWorld Conduit HTTP contract: request and response wire schemas.
 // Used by the backend API, the SSR frontend, and the Effect UI SPA.
 
-import { Schema } from "effect"
 import { CommentId } from "./ids.fun"
 
 export schema UpdateUserFields = {
@@ -36,7 +35,7 @@ export schema NewCommentFields = {
 export schema NewCommentBody = { comment: NewCommentFields }
 
 // Required response keys use JSON null for absence. PATCH fields above keep omission distinct.
-export schema NullableText = String |> Schema.OptionFromNullOr
+export schema NullableText = String |> OptionFromNullOr
 
 export schema Profile = {
   username: String
@@ -45,7 +44,7 @@ export schema Profile = {
   following: Boolean
 }
 
-export schema SessionToken = String |> Schema.check(Schema.isPattern(/^[A-Za-z0-9_-]+$/)) |> Schema.brand("SessionToken")
+export schema SessionToken = String |> check(isPattern(/^[A-Za-z0-9_-]+$/)) |> brand("SessionToken")
 
 export schema User = {
   username: String

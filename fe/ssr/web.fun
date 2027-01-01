@@ -5,8 +5,9 @@ import { Auth } from "../../be/src/auth.fun"
 import { Articles } from "../../be/src/articles.fun"
 import { Comments } from "../../be/src/comments.fun"
 import { Profiles } from "../../be/src/profiles.fun"
-import { UserRow, commentIdOf, viewerIdOf } from "../../be/src/domain.fun"
+import { CommentParams, SlugParams, UserRow, UsernameParams, commentIdOf, parseIntParam, viewerIdOf } from "../../be/src/domain.fun"
 import { UpdateUserFields } from "../../common/contract.fun"
+import { FollowingFeed, GlobalFeed, TagFeed, parseTags } from "../../common/view.fun"
 import {
   AppError,
   Conflict,
@@ -73,9 +74,6 @@ schema PageQuery = {
 }
 
 schema TagParams = { tag: String }
-schema SlugParams = { slug: String }
-schema UsernameParams = { username: String }
-schema CommentParams = { slug: String, id: String }
 
 htmlResponse = (body: String) =>
   HttpServerResponse.text(body, { contentType: "text/html; charset=utf-8" })
@@ -104,21 +102,11 @@ invalidParams = () => ValidationError({ field: "params", message: "Invalid reque
 cookieToken = (request: HttpServerRequest.HttpServerRequest): Option<String> =>
   Schema.decodeUnknownOption(Schema.NonEmptyString)(request.cookies.conduit_token)
 
-parseIntParam = (value: String, fallback: Number) =>
-  decoded = Schema.decodeUnknownOption(Schema.NumberFromString.check(Schema.isInt()))(value)
-  => decoded |> Option.getOrElse(() => fallback)
-
 clampPage = (value: String) =>
   parsed = parseIntParam(value, 1)
   match
     | parsed < 1 => 1
     | _ => parsed
-
-parseTags = (raw: String) =>
-  raw
-  |> split(/[,\s]+/)
-  |> map((tag) => tag |> trim)
-  |> filter((tag) => tag #! "")
 
 safeReturnTo = (candidate: String, fallback: String) =>
   safe = (candidate |> startsWith("/")) and not (candidate |> startsWith("//"))
@@ -199,11 +187,11 @@ homeHandler =
               tags <- articles.tags()
             }
             activeFeed = match viewer
-              | Some(_) when wantFollowing => "following"
-              | _ => "global"
+              | Some(_) when wantFollowing => FollowingFeed
+              | _ => GlobalFeed
             basePath = match activeFeed
-              | "following" => "/?feed=following"
-              | _ => ""
+              | FollowingFeed => "/?feed=following"
+              | GlobalFeed => ""
             => htmlResponse(homePage(viewer, loaded.result, loaded.tags, activeFeed, "", page, basePath))
           }
   }
@@ -226,7 +214,7 @@ tagHandler =
       })
       tags <- Articles.tags()
     }
-    => htmlResponse(homePage(viewer, loaded.result, loaded.tags, "tag", params.tag, page, "/tag/{params.tag}"))
+    => htmlResponse(homePage(viewer, loaded.result, loaded.tags, TagFeed, params.tag, page, "/tag/{params.tag}"))
   }
   |> handleWebErrors
 

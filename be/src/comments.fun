@@ -2,7 +2,7 @@
 import { CommentId, UserId } from "../../common/ids.fun"
 import { Effect } from "effect"
 import { Database, DatabaseLive } from "./database.fun"
-import { CommentRecord, CommentRow, UserRow, requireNonBlank } from "./domain.fun"
+import { CommentRecord, CommentRow, UserRow, profileFromRow, requireNonBlank } from "./domain.fun"
 import { requireResource, AppError, DatabaseError, Forbidden, NotFound } from "./errors.fun"
 
 toComment = (row: CommentRow): CommentRecord => ({
@@ -10,12 +10,7 @@ toComment = (row: CommentRow): CommentRecord => ({
   body: row.body
   createdAt: row.createdAt
   updatedAt: row.updatedAt
-  author: {
-    username: row.authorUsername
-    bio: row.authorBio
-    image: row.authorImage
-    following: row.authorFollowing #! 0
-  }
+  author: profileFromRow(row.authorUsername, row.authorBio, row.authorImage, row.authorFollowing)
 })
 
 export service Comments = {

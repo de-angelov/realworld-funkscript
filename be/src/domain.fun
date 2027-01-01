@@ -1,10 +1,18 @@
 // Domain records and boundary schemas for the Conduit API.
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { NotFound, ValidationError } from "./errors.fun"
 import { SessionToken } from "../../common/contract.fun"
 import { ArticleId, CommentId, UserId } from "../../common/ids.fun"
 
-export schema RequiredText = String |> Schema.check(Schema.isMinLength(1))
+export schema RequiredText = String |> check(isMinLength(1))
+
+export schema SlugParams = { slug: String }
+export schema UsernameParams = { username: String }
+export schema CommentParams = { slug: String, id: String }
+
+export parseIntParam = (value: String, fallback: Number): Number =>
+  Schema.decodeUnknownOption(Schema.NumberFromString.check(Schema.isInt()))(value)
+  |> Option.getOrElse(() => fallback)
 
 export commentIdOf = (raw: String) =>
   Schema.decodeUnknownEffect(Schema.NumberFromString)(raw)
@@ -23,7 +31,7 @@ export schema UserRow = {
 export viewerIdOf = (user: Option<UserRow>): Option<UserId> =>
   user |> map((account) => account.id)
 
-export schema StoredTags = Array<String> |> Schema.fromJsonString
+export schema StoredTags = Array<String> |> fromJsonString
 
 export schema ArticleRow = {
   id: ArticleId
@@ -51,6 +59,13 @@ export schema ProfileRecord = {
   image: String
   following: Boolean
 }
+
+export profileFromRow = (username: String, bio: String, image: String, following: Number): ProfileRecord => ({
+  username
+  bio
+  image
+  following: following #! 0
+})
 
 export schema ProfileRow = {
   id: UserId

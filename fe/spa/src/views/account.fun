@@ -22,7 +22,7 @@ export LoginView = (h: AppH, model: AppModel) =>
                 .attr("placeholder", "Email")
                 .attr("autocomplete", "email")
                 .attr("required", "")
-                .value(model.loginEmail)
+                .value(model.login.email)
                 .on("input", (event) => AccountEvent(AccountFieldChanged("loginEmail", event.value)))
             ),
             h.fieldset.class("form-group").children(
@@ -33,7 +33,7 @@ export LoginView = (h: AppH, model: AppModel) =>
                 .attr("placeholder", "Password")
                 .attr("autocomplete", "current-password")
                 .attr("required", "")
-                .value(model.loginPassword)
+                .value(model.login.password)
                 .on("input", (event) => AccountEvent(AccountFieldChanged("loginPassword", event.value)))
             ),
             h.button.class("btn btn-lg btn-primary pull-xs-right").attr("type", "submit").children("Sign in")
@@ -62,7 +62,7 @@ export RegisterView = (h: AppH, model: AppModel) =>
                 .attr("placeholder", "Username")
                 .attr("autocomplete", "username")
                 .attr("required", "")
-                .value(model.registerUsername)
+                .value(model.register.username)
                 .on("input", (event) => AccountEvent(AccountFieldChanged("registerUsername", event.value)))
             ),
             h.fieldset.class("form-group").children(
@@ -73,7 +73,7 @@ export RegisterView = (h: AppH, model: AppModel) =>
                 .attr("placeholder", "Email")
                 .attr("autocomplete", "email")
                 .attr("required", "")
-                .value(model.registerEmail)
+                .value(model.register.email)
                 .on("input", (event) => AccountEvent(AccountFieldChanged("registerEmail", event.value)))
             ),
             h.fieldset.class("form-group").children(
@@ -84,7 +84,7 @@ export RegisterView = (h: AppH, model: AppModel) =>
                 .attr("placeholder", "Password")
                 .attr("autocomplete", "new-password")
                 .attr("required", "")
-                .value(model.registerPassword)
+                .value(model.register.password)
                 .on("input", (event) => AccountEvent(AccountFieldChanged("registerPassword", event.value)))
             ),
             h.button.class("btn btn-lg btn-primary pull-xs-right").attr("type", "submit").children("Sign up")
@@ -108,7 +108,7 @@ export SettingsView = (h: AppH, model: AppModel) =>
                 .attr("name", "image")
                 .attr("type", "text")
                 .attr("placeholder", "URL of profile picture")
-                .value(model.settingsImage)
+                .value(model.settings.image)
                 .on("input", (event) => AccountEvent(AccountFieldChanged("settingsImage", event.value)))
             ),
             h.fieldset.class("form-group").children(
@@ -118,7 +118,7 @@ export SettingsView = (h: AppH, model: AppModel) =>
                 .attr("type", "text")
                 .attr("placeholder", "Username")
                 .attr("required", "")
-                .value(model.settingsUsername)
+                .value(model.settings.username)
                 .on("input", (event) => AccountEvent(AccountFieldChanged("settingsUsername", event.value)))
             ),
             h.fieldset.class("form-group").children(
@@ -127,7 +127,7 @@ export SettingsView = (h: AppH, model: AppModel) =>
                 .attr("name", "bio")
                 .attr("rows", "8")
                 .attr("placeholder", "Short bio about you")
-                .value(model.settingsBio)
+                .value(model.settings.bio)
                 .on("input", (event) => AccountEvent(AccountFieldChanged("settingsBio", event.value)))
             ),
             h.fieldset.class("form-group").children(
@@ -137,7 +137,7 @@ export SettingsView = (h: AppH, model: AppModel) =>
                 .attr("type", "email")
                 .attr("placeholder", "Email")
                 .attr("required", "")
-                .value(model.settingsEmail)
+                .value(model.settings.email)
                 .on("input", (event) => AccountEvent(AccountFieldChanged("settingsEmail", event.value)))
             ),
             h.fieldset.class("form-group").children(
@@ -146,7 +146,7 @@ export SettingsView = (h: AppH, model: AppModel) =>
                 .attr("name", "password")
                 .attr("type", "password")
                 .attr("placeholder", "New Password")
-                .value(model.settingsPassword)
+                .value(model.settings.password)
                 .on("input", (event) => AccountEvent(AccountFieldChanged("settingsPassword", event.value)))
             ),
             h.button.class("btn btn-lg btn-primary pull-xs-right").attr("type", "submit").children("Update Settings")

@@ -6,87 +6,17 @@ import { SqliteClient } from "@effect/sql-sqlite-node"
 import { ArticleQuery, ArticleOwnership, ArticleRow, ArticleSummaryRow, CommentAndViewer, CommentOwnership, CommentRow, CountRow, ArticleKey, CommentKey, UserKey, ProfileRow, TagRow, UserRow } from "./domain.fun"
 import { DatabaseError } from "./errors.fun"
 
-schema NewSession = {
-  token: String
-  userId: UserId
-}
-
 schema NewUserRow = UserRow |> pick(["username", "email", "passwordHash", "bio", "image"])
 
 export schema NewArticle = ArticleRow |> pick(["slug", "title", "description", "body", "authorId"])
 
 export schema ArticleUpdate = ArticleRow |> pick(["id", "slug", "title", "description", "body"])
 
-schema SlugRequest = {
-  slug: String
-}
-
 // Zero cannot match a persisted user. Keep this convention inside the SQL adapter.
 sqlViewerId = (viewer: Option<UserId>): Number =>
   match viewer
     | None => 0
     | Some(id) => id
-
-schema ArticleFilter = {
-  viewerId: Number
-  tag: String
-  author: String
-  favorited: String
-  limit: Number
-  offset: Number
-}
-
-schema ArticleAndViewer = {
-  slug: String
-  viewerId: Number
-}
-
-schema ArticleIdRequest = {
-  articleId: ArticleId
-}
-
-schema ArticleTagLink = {
-  articleId: ArticleId
-  name: String
-}
-
-schema FavoriteRequest = {
-  userId: UserId
-  articleId: ArticleId
-}
-
-schema FeedRequest = {
-  viewerId: UserId
-  limit: Number
-  offset: Number
-}
-
-schema ViewerRequest = {
-  viewerId: UserId
-}
-
-schema CommentListRequest = {
-  articleId: ArticleId
-  viewerId: Number
-}
-
-schema NewComment = {
-  articleId: ArticleId
-  authorId: UserId
-  body: String
-}
-
-schema ProfileRequest = {
-  username: String
-  viewerId: Number
-}
-
-schema FollowRequest = {
-  followerId: UserId
-  followingId: UserId
-}
-
-schema Empty = {}
 
 dbError = () => DatabaseError({ message: "Database query failed." })
 
@@ -100,7 +30,6 @@ sqliteLayer = SqliteClient.layerConfig(sqliteConfig)
 export service Database = {
   findUserByEmail: (email: String) => Effect<Option<UserRow>, DatabaseError>
   findUserByUsername: (username: String) => Effect<Option<UserRow>, DatabaseError>
-  findUserById: (id: UserId) => Effect<Option<UserRow>, DatabaseError>
   insertUser: (username: String, email: String, passwordHash: String, bio: String, image: String) => Effect<UserId, DatabaseError>
   updateUser: (id: UserId, username: String, email: String, passwordHash: String, bio: String, image: String) => Effect<Void, DatabaseError>
   createSession: (token: String, userId: UserId) => Effect<Void, DatabaseError>
@@ -240,15 +169,6 @@ export DatabaseLive =
       `
       })
 
-      selectUserById = SqlSchema.findOneOption({
-        Request: UserId
-        Result: UserRow
-        execute: (id) => sql`
-        SELECT id, username, email, password_hash AS passwordHash, bio, image
-        FROM users WHERE id = ${id} LIMIT 1
-      `
-      })
-
       insertUserRow = SqlSchema.findOne({
         Request: NewUserRow
         Result: UserKey
@@ -270,7 +190,7 @@ export DatabaseLive =
       })
 
       insertSessionRow = SqlSchema.void({
-        Request: NewSession
+        Request: schema { token: String, userId: UserId }
         execute: (req) => sql`
         INSERT INTO sessions (token, user_id) VALUES (${req.token}, ${req.userId})
       `
@@ -310,8 +230,8 @@ export DatabaseLive =
       })
 
       deleteArticleTagsRow = SqlSchema.void({
-        Request: ArticleIdRequest
-        execute: (req) => sql`DELETE FROM article_tags WHERE article_id = ${req.articleId}`
+        Request: ArticleKey
+        execute: (req) => sql`DELETE FROM article_tags WHERE article_id = ${req.id}`
       })
 
       insertTagRow = SqlSchema.void({
@@ -320,7 +240,7 @@ export DatabaseLive =
       })
 
       linkTagRow = SqlSchema.void({
-        Request: ArticleTagLink
+        Request: schema { articleId: ArticleId, name: String }
         execute: (req) => sql`
         INSERT INTO article_tags (article_id, tag_id)
         SELECT ${req.articleId}, id FROM tags WHERE name = ${req.name}
@@ -337,8 +257,14 @@ export DatabaseLive =
         )
       )`
 
+      articleWhere = (tag: String, author: String, favorited: String) => sql`
+        WHERE (${tag} = '' OR EXISTS (SELECT 1 FROM article_tags at JOIN tags t ON t.id = at.tag_id WHERE at.article_id = a.id AND t.name = ${tag}))
+          AND (${author} = '' OR u.username = ${author})
+          AND (${favorited} = '' OR EXISTS (SELECT 1 FROM favorites ff JOIN users fu ON fu.id = ff.user_id WHERE ff.article_id = a.id AND fu.username = ${favorited}))
+      `
+
       selectArticleBySlug = SqlSchema.findOneOption({
-        Request: ArticleAndViewer
+        Request: schema { slug: String, viewerId: Number }
         Result: ArticleRow
         execute: (req) => sql`
         SELECT a.id AS id, a.slug AS slug, a.title AS title, a.description AS description, a.body AS body,
@@ -361,7 +287,7 @@ export DatabaseLive =
       })
 
       selectArticleList = SqlSchema.findAll({
-        Request: ArticleFilter
+        Request: schema { viewerId: Number, tag: String, author: String, favorited: String, limit: Number, offset: Number }
         Result: ArticleSummaryRow
         execute: (req) => sql`
         SELECT a.id AS id, a.slug AS slug, a.title AS title, a.description AS description,
@@ -372,9 +298,7 @@ export DatabaseLive =
                EXISTS(SELECT 1 FROM favorites fv WHERE fv.article_id = a.id AND fv.user_id = ${req.viewerId}) AS favorited,
                EXISTS(SELECT 1 FROM follows fo WHERE fo.follower_id = ${req.viewerId} AND fo.following_id = a.author_id) AS authorFollowing
         FROM articles a JOIN users u ON u.id = a.author_id
-        WHERE (${req.tag} = '' OR EXISTS (SELECT 1 FROM article_tags at JOIN tags t ON t.id = at.tag_id WHERE at.article_id = a.id AND t.name = ${req.tag}))
-          AND (${req.author} = '' OR u.username = ${req.author})
-          AND (${req.favorited} = '' OR EXISTS (SELECT 1 FROM favorites ff JOIN users fu ON fu.id = ff.user_id WHERE ff.article_id = a.id AND fu.username = ${req.favorited}))
+        ${articleWhere(req.tag, req.author, req.favorited)}
         ORDER BY a.created_at DESC, a.id DESC
         LIMIT ${req.limit} OFFSET ${req.offset}
       `
@@ -386,14 +310,12 @@ export DatabaseLive =
         execute: (req) => sql`
         SELECT COUNT(*) AS count
         FROM articles a JOIN users u ON u.id = a.author_id
-        WHERE (${req.tag} = '' OR EXISTS (SELECT 1 FROM article_tags at JOIN tags t ON t.id = at.tag_id WHERE at.article_id = a.id AND t.name = ${req.tag}))
-          AND (${req.author} = '' OR u.username = ${req.author})
-          AND (${req.favorited} = '' OR EXISTS (SELECT 1 FROM favorites ff JOIN users fu ON fu.id = ff.user_id WHERE ff.article_id = a.id AND fu.username = ${req.favorited}))
+        ${articleWhere(req.tag, req.author, req.favorited)}
       `
       })
 
       selectFeedList = SqlSchema.findAll({
-        Request: FeedRequest
+        Request: schema { viewerId: UserId, limit: Number, offset: Number }
         Result: ArticleSummaryRow
         execute: (req) => sql`
         SELECT a.id AS id, a.slug AS slug, a.title AS title, a.description AS description,
@@ -411,7 +333,7 @@ export DatabaseLive =
       })
 
       selectFeedCount = SqlSchema.findOne({
-        Request: ViewerRequest
+        Request: schema { viewerId: UserId }
         Result: CountRow
         execute: (req) => sql`
         SELECT COUNT(*) AS count
@@ -431,12 +353,12 @@ export DatabaseLive =
       })
 
       deleteArticleRow = SqlSchema.void({
-        Request: ArticleIdRequest
-        execute: (req) => sql`DELETE FROM articles WHERE id = ${req.articleId}`
+        Request: ArticleKey
+        execute: (req) => sql`DELETE FROM articles WHERE id = ${req.id}`
       })
 
       insertFavoriteRow = SqlSchema.void({
-        Request: FavoriteRequest
+        Request: schema { userId: UserId, articleId: ArticleId }
         execute: (req) => sql`
         INSERT INTO favorites (user_id, article_id) VALUES (${req.userId}, ${req.articleId})
         ON CONFLICT(user_id, article_id) DO NOTHING
@@ -444,12 +366,12 @@ export DatabaseLive =
       })
 
       deleteFavoriteRow = SqlSchema.void({
-        Request: FavoriteRequest
+        Request: schema { userId: UserId, articleId: ArticleId }
         execute: (req) => sql`DELETE FROM favorites WHERE user_id = ${req.userId} AND article_id = ${req.articleId}`
       })
 
       selectAllTags = SqlSchema.findAll({
-        Request: Empty
+        Request: schema {}
         Result: TagRow
         execute: (_) => sql`
         SELECT DISTINCT t.name AS name
@@ -459,7 +381,7 @@ export DatabaseLive =
       })
 
       selectProfileByUsername = SqlSchema.findOneOption({
-        Request: ProfileRequest
+        Request: schema { username: String, viewerId: Number }
         Result: ProfileRow
         execute: (req) => sql`
         SELECT u.id AS id, u.username AS username, u.bio AS bio, u.image AS image,
@@ -469,7 +391,7 @@ export DatabaseLive =
       })
 
       insertFollowRow = SqlSchema.void({
-        Request: FollowRequest
+        Request: schema { followerId: UserId, followingId: UserId }
         execute: (req) => sql`
         INSERT INTO follows (follower_id, following_id) VALUES (${req.followerId}, ${req.followingId})
         ON CONFLICT(follower_id, following_id) DO NOTHING
@@ -477,25 +399,29 @@ export DatabaseLive =
       })
 
       deleteFollowRow = SqlSchema.void({
-        Request: FollowRequest
+        Request: schema { followerId: UserId, followingId: UserId }
         execute: (req) => sql`DELETE FROM follows WHERE follower_id = ${req.followerId} AND following_id = ${req.followingId}`
       })
 
-      selectComments = SqlSchema.findAll({
-        Request: CommentListRequest
-        Result: CommentRow
-        execute: (req) => sql`
+      commentSelect = (viewerId: Number) => sql`
         SELECT c.id AS id, c.body AS body, c.created_at AS createdAt, c.updated_at AS updatedAt,
                u.id AS authorId, u.username AS authorUsername, u.bio AS authorBio, u.image AS authorImage,
-               EXISTS(SELECT 1 FROM follows fo WHERE fo.follower_id = ${req.viewerId} AND fo.following_id = c.author_id) AS authorFollowing
+               EXISTS(SELECT 1 FROM follows fo WHERE fo.follower_id = ${viewerId} AND fo.following_id = c.author_id) AS authorFollowing
         FROM comments c JOIN users u ON u.id = c.author_id
+      `
+
+      selectComments = SqlSchema.findAll({
+        Request: schema { articleId: ArticleId, viewerId: Number }
+        Result: CommentRow
+        execute: (req) => sql`
+        ${commentSelect(req.viewerId)}
         WHERE c.article_id = ${req.articleId}
         ORDER BY c.created_at ASC, c.id ASC
       `
       })
 
       insertCommentRow = SqlSchema.findOne({
-        Request: NewComment
+        Request: schema { articleId: ArticleId, authorId: UserId, body: String }
         Result: CommentKey
         execute: (req) => sql`
         INSERT INTO comments (article_id, author_id, body)
@@ -508,10 +434,7 @@ export DatabaseLive =
         Request: CommentAndViewer
         Result: CommentRow
         execute: (req) => sql`
-        SELECT c.id AS id, c.body AS body, c.created_at AS createdAt, c.updated_at AS updatedAt,
-               u.id AS authorId, u.username AS authorUsername, u.bio AS authorBio, u.image AS authorImage,
-               EXISTS(SELECT 1 FROM follows fo WHERE fo.follower_id = ${req.viewerId} AND fo.following_id = c.author_id) AS authorFollowing
-        FROM comments c JOIN users u ON u.id = c.author_id
+        ${commentSelect(req.viewerId)}
         WHERE c.id = ${req.id}
         LIMIT 1
       `
@@ -532,7 +455,7 @@ export DatabaseLive =
 
       replaceTags = (articleId: ArticleId, tags: Array<String>) =>
         effect {
-          _ <- deleteArticleTagsRow({ articleId })
+          _ <- deleteArticleTagsRow({ id: articleId })
           _ <- Effect.forEach(tags, (name) =>
             effect {
               _ <- insertTagRow({ name })
@@ -546,7 +469,6 @@ export DatabaseLive =
       => {
         findUserByEmail: (email) => selectUserByEmail(email) |> mapError(dbError)
         findUserByUsername: (username) => selectUserByUsername(username) |> mapError(dbError)
-        findUserById: (id) => selectUserById(id) |> mapError(dbError)
         insertUser: (username, email, passwordHash, bio, image) =>
           insertUserRow({
             username
@@ -620,7 +542,7 @@ export DatabaseLive =
           })
           |> mapError(dbError)
         deleteArticle: (id) =>
-          deleteArticleRow({ articleId: id }) |> mapError(dbError)
+          deleteArticleRow({ id }) |> mapError(dbError)
         favoriteArticle: (userId, articleId) =>
           insertFavoriteRow({ userId, articleId }) |> mapError(dbError)
         unfavoriteArticle: (userId, articleId) =>

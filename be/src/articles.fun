@@ -2,16 +2,9 @@
 import { UserId } from "../../common/ids.fun"
 import { Clock, Effect, Option } from "effect"
 import { Database, DatabaseLive } from "./database.fun"
-import { ArticleListResult, ArticleQuery, ArticleRecord, ArticleRow, ArticleSummary, ArticleSummaryRow, ProfileRecord, UserRow, requireNonBlank, slugify, updateRequiredText } from "./domain.fun"
+import { ArticleListResult, ArticleQuery, ArticleRecord, ArticleRow, ArticleSummary, ArticleSummaryRow, UserRow, profileFromRow, requireNonBlank, slugify, updateRequiredText } from "./domain.fun"
 import { ArticleFields } from "../../common/contract.fun"
 import { requireResource, AppError, Forbidden, ValidationError } from "./errors.fun"
-
-toAuthor = (username: String, bio: String, image: String, following: Number): ProfileRecord => ({
-  username
-  bio
-  image
-  following: following #! 0
-})
 
 normalizeTags = (tags: Array<String>) =>
   tags
@@ -27,7 +20,7 @@ toSummary = (row: ArticleSummaryRow): ArticleSummary => ({
   updatedAt: row.updatedAt
   favorited: row.favorited #! 0
   favoritesCount: row.favoritesCount
-  author: toAuthor(row.authorUsername, row.authorBio, row.authorImage, row.authorFollowing)
+  author: profileFromRow(row.authorUsername, row.authorBio, row.authorImage, row.authorFollowing)
 })
 
 toRecord = (row: ArticleRow): ArticleRecord => ({
