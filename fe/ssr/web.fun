@@ -171,20 +171,19 @@ homeHandler =
           effect {
             page = clampPage(query.page)
             offset = (page - 1) * 10
-            articles <- Articles
             loaded <- par (2) {
               result <- match viewer
                 | Some(account) when wantFollowing =>
-                    articles.feed(account.id, 10, offset)
+                    Articles.feed(account.id, 10, offset)
                 | _ =>
-                    articles.list(viewerIdOf(viewer), {
+                    Articles.list(viewerIdOf(viewer), {
                       tag: ""
                       author: ""
                       favorited: ""
                       limit: 10
                       offset
                     })
-              tags <- articles.tags()
+              tags <- Articles.tags()
             }
             activeFeed = match viewer
               | Some(_) when wantFollowing => FollowingFeed
@@ -263,9 +262,8 @@ registerSubmitHandler =
 logoutAction =
   effect {
     request <- HttpServerRequest.HttpServerRequest
-    auth <- Auth
     _ <- match cookieToken(request)
-      | Some(token) => auth.logout(token)
+      | Some(token) => Auth.logout(token)
       | None => Effect.void
     => expireAuthCookie("/")
   }
@@ -313,9 +311,8 @@ editEditorHandler =
   effect {
     slug <- slugParam
     user <- requireViewer
-    articles <- Articles
-    article <- articles.get(slug, Option.some(user.id))
-    |> Effect.filterOrFail((item) => item.author.username #= user.username, () => Forbidden({ resource: "article" }))
+    article <- Articles.get(slug, Option.some(user.id))
+    |> filterOrFail((item) => item.author.username #= user.username, () => Forbidden({ resource: "article" }))
     => htmlResponse(editorPage(user, Option.some(article), []))
   }
   |> handleWebErrors
@@ -388,11 +385,10 @@ favoriteToggleHandler =
     slug <- slugParam
     user <- requireViewer
     form <- HttpServerRequest.schemaBodyUrlParams(ReturnForm) |> mapError(invalidForm)
-    articles <- Articles
-    current <- articles.get(slug, Option.some(user.id))
+    current <- Articles.get(slug, Option.some(user.id))
     _ <- match current.favorited
-      | true => articles.unfavorite(user.id, slug)
-      | false => articles.favorite(user.id, slug)
+      | true => Articles.unfavorite(user.id, slug)
+      | false => Articles.favorite(user.id, slug)
     => redirectTo(safeReturnTo(form.returnTo, "/article/{slug}"))
   }
   |> handleWebErrors

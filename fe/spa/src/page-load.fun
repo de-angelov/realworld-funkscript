@@ -19,21 +19,16 @@ schema Feed =
   | Tagged(tag: String)
 
 recoverPage = <E>(id: Number) => (operation: Effect<AppMessage, E>): Effect<AppMessage> =>
-  effect {
-    outcome <- operation |> result
-    => match outcome
-      | Success({ success }) => success
-      | Failure({ failure }) => PageFailed(id, errorMessage(failure))
-  }
+  operation
+  |> catch
+    | failure => PageFailed(id, errorMessage(failure)) |>> sync
 
 // Tags are optional navigation. A missing feed is a page error.
 loadOptionalTags = (api: ConduitClient): Effect<Array<String>> =>
-  effect {
-    outcome <- api.tags() |> Effect.result
-    => match outcome
-      | Success({ success }) => success.tags
-      | Failure(_) => []
-  }
+  api.tags()
+  |> map((response) => response.tags)
+  |> catch
+    | _ => Effect.succeed([])
 
 loadFeed = (id: Number, token: Option<SessionToken>, feed: Feed, offset: Number): Effect<AppMessage> =>
   query = { limit: 10, offset }
@@ -89,7 +84,7 @@ export loadPage = (args: LoadPageArgs): Effect<AppMessage> =>
   => match route
     | Home(_) when isFollowingFeed(route) => match token
       | Some(session) => loadFeed(id, token, Following(session), offset)
-      | None => PageFailed(id, "Sign in to view your feed.") |>> sync
+      | None => Effect.succeed(PageFailed(id, "Sign in to view your feed."))
     | Home(_) => loadFeed(id, token, Global, offset)
     | Tag({ params }) => loadFeed(id, token, Tagged(params.tag), offset)
     | Article({ params }) => loadArticle(id, token, params.slug)

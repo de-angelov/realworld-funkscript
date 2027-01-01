@@ -1,5 +1,4 @@
 // Endpoint metadata drives both HttpRouter registration and the browser client.
-import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { CommentId } from "./ids.fun"
 import { ArticleBody, ArticleListResponse, ArticleResponse, CommentResponse, CommentsResponse, ErrorResponse, LoginUserBody, NewCommentBody, ProfileResponse, RegisterUserBody, TagsResponse, UpdateUserBody, UserResponse } from "./contract.fun"
@@ -10,17 +9,17 @@ schema PageLimit = Int |> check(isBetween({ minimum: 1, maximum: 100 }))
 schema PageOffset = Int |> check(isGreaterThanOrEqualTo(0))
 
 member = { authorization: AuthHeader }
-viewer = { authorization: Schema.optionalKey(AuthHeader) }
+viewer = { authorization: AuthHeader |> optionalKey }
 bySlug = { slug: PathSegment }
 byName = { username: PathSegment }
 pagination = { limit: PageLimit, offset: PageOffset }
 filters = {
   ...pagination
-  tag: Schema.optionalKey(Schema.String)
-  author: Schema.optionalKey(Schema.String)
-  favorited: Schema.optionalKey(Schema.String)
+  tag: schema String |> optionalKey
+  author: schema String |> optionalKey
+  favorited: schema String |> optionalKey
 }
-detail = ArticleResponse.check(Schema.makeFilter((value: ArticleResponse) => value.article.body |> isSome))
+detail = ArticleResponse |> check(makeFilter((value: ArticleResponse) => value.article.body |> isSome))
 errors = [
   ErrorResponse |> HttpApiSchema.status(401),
   ErrorResponse |> HttpApiSchema.status(403),

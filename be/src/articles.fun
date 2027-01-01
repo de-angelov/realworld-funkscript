@@ -126,7 +126,7 @@ export ArticlesLive =
             nextTags <- match fields.tagList
               | None(Undefined) => Effect.succeed(Option.none())
               | None(Null) => Effect.fail(ValidationError({ field: "tagList", message: "is invalid" }))
-              | Some(values) => Effect.succeed(Option.some(normalizeTags(values)))
+              | Some(values) => Option.some(normalizeTags(values)) |>> sync
 
             _ <- database.updateArticle({ id: owned.id, slug: existing.slug, title, description, body }, nextTags)
             => record <- loadArticle(existing.slug, Option.some(user.id))

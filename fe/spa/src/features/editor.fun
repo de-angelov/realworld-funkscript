@@ -75,21 +75,15 @@ handleAddedEditorTag = (step: AppUpdate) =>
   editor = step.model.editor
   => step.set({
     ...step.model
-    editor: {
-      ...editor
-      tags: addTags(editor.tags, editor.tagInput)
-      tagInput: ""
-    }
+    editor.tags: addTags(editor.tags, editor.tagInput)
+    editor.tagInput: ""
   })
 
 handleRemovedEditorTag = (step: AppUpdate, tag: String) =>
   editor = step.model.editor
   => step.set({
     ...step.model
-    editor: {
-      ...editor
-      tags: editor.tags |> filter((item) => item #! tag)
-    }
+    editor.tags: editor.tags |> filter((item) => item #! tag)
   })
 
 export fillEditor = (model: AppModel, article: Article): AppModel => ({
